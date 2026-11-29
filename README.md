@@ -1,9 +1,11 @@
 # White Circle Python SDK
 
+[![PyPI](https://img.shields.io/pypi/v/whitecircle)](https://pypi.org/project/whitecircle/) [![CI](https://github.com/whitecircle/whitecircle-python/actions/workflows/ci.yml/badge.svg)](https://github.com/whitecircle/whitecircle-python/actions/workflows/ci.yml)
+
 Python client for the [White Circle API](https://whitecircle.com/docs): check messages, tool calls, agent steps
 and images against your Policies, and manage Policies and Conditions. Sync and async clients, typed responses.
 Inline Policies let you send a Policy's rules with the check itself.
-Task-by-task recipes are in the [cookbook](docs/README.md); concepts and the HTTP reference are at
+Task-by-task recipes are in the [cookbook](https://github.com/whitecircle/whitecircle-python/blob/main/docs/README.md); concepts and the HTTP reference are at
 https://whitecircle.com/docs.
 
 ## Installation
@@ -47,7 +49,7 @@ Every request sends `whitecircle-version: 2026-06-01`.
 
 Policies run only when an active Condition attached to the Environment matches the Event's `metadata`. Create a
 Policy and a Condition first, in the [dashboard](https://eu.whitecircle.com/policies) or
-[in code](#policies-and-conditions).
+[in code](https://github.com/whitecircle/whitecircle-python/blob/main/README.md#policies-and-conditions).
 
 ```python
 from whitecircle import Event, WhiteCircle
@@ -114,7 +116,7 @@ if reply.result.flagged:  # outcome == "flagged"; the token iterator was closed
 Stream assistant output only, and check user messages and tool calls with `events.check` under the same
 `external_session_id`. `check_stream` never retries. A `StreamError` (branch on `.code`, see `.retryable`) or
 `StreamClosedError` means the reply was not fully checked: treat unreleased text as unsafe and retry the whole reply. For the raw protocol, use
-`client.events.stream()` ([cookbook](docs/streaming.md)).
+`client.events.stream()` ([cookbook](https://github.com/whitecircle/whitecircle-python/blob/main/docs/streaming.md)).
 
 ## Policies and Conditions
 
@@ -224,8 +226,8 @@ parsed JSON.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](https://github.com/whitecircle/whitecircle-python/blob/main/CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](https://github.com/whitecircle/whitecircle-python/blob/main/SECURITY.md).
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](https://github.com/whitecircle/whitecircle-python/blob/main/LICENSE).

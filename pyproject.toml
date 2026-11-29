@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "White Circle" }]
+keywords = ["whitecircle", "ai-safety", "guardrails", "content-moderation", "llm", "sdk"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -33,6 +34,7 @@ Homepage = "https://whitecircle.com"
 Documentation = "https://whitecircle.com/docs"
 Repository = "https://github.com/whitecircle/whitecircle-python"
 Changelog = "https://github.com/whitecircle/whitecircle-python/blob/main/CHANGELOG.md"
+Issues = "https://github.com/whitecircle/whitecircle-python/issues"
 
 [dependency-groups]
 test = ["pytest>=9", "pytest-asyncio>=1"]
