@@ -1,0 +1,76 @@
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14"]
+build-backend = "uv_build"
+
+[project]
+name = "whitecircle"
+version = "0.1.0"
+description = "Official Python SDK for the White Circle API."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "White Circle" }]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+dependencies = [
+    "httpx2[ws]>=2.16,<3",
+    "pydantic>=2.10,<3",
+    "wsproto>=1.2,<2",
+]
+
+[project.urls]
+Homepage = "https://whitecircle.com"
+Documentation = "https://whitecircle.com/docs"
+Repository = "https://github.com/whitecircle/whitecircle-python"
+Changelog = "https://github.com/whitecircle/whitecircle-python/blob/main/CHANGELOG.md"
+
+[dependency-groups]
+test = ["pytest>=9", "pytest-asyncio>=1"]
+lint = ["ruff==0.17.6", "pyright==1.1.414"]
+dev = [{ include-group = "test" }, { include-group = "lint" }]
+
+[tool.uv]
+required-version = ">=0.13"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--tb=short -m 'not live'"
+markers = ["live: calls the real White Circle API; run with `uv run pytest -m live` (see CONTRIBUTING.md)"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+xfail_strict = true
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "T20", "RUF100"]
+
+[tool.ruff.lint.per-file-ignores]
+"examples/**" = ["T20"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["whitecircle"]
+
+[tool.pyright]
+include = ["src", "tests", "examples"]
+pythonVersion = "3.11"
+typeCheckingMode = "strict"
+reportPrivateUsage = false
+reportUnnecessaryTypeIgnoreComment = "error"
