@@ -8,8 +8,9 @@ A dashboard Policy runs on an Event only when an active Condition on the Event's
 `metadata` is any JSON object (up to 256 KiB) and goes on each Event; it does not carry over to the next one.
 
 ```python
-from whitecircle import Event
+from whitecircle import Event, WhiteCircle
 
+client = WhiteCircle()
 meta = {"app": "support-bot", "user": {"id": "user-123", "region": "eu", "plan": "pro", "age": 34}}
 session = "conversation_456"
 
@@ -31,8 +32,9 @@ system](strikes-and-webhooks.md).
 ## Match it with a Condition
 
 ```python
-from whitecircle import field
+from whitecircle import WhiteCircle, field
 
+client = WhiteCircle()
 condition = client.conditions.create(
     name="EU pro users",
     conditions=(field("user.region") == "eu") & (field("user.plan") == "pro"),
@@ -61,6 +63,9 @@ Combine with `&`, not `and`: `and` raises `TypeError` instead of silently droppi
 ## See which Condition selected a Policy
 
 ```python
+from whitecircle import Event, WhiteCircle
+
+client = WhiteCircle()
 result = client.events.check(Event.user("My card number is 4111 1111 1111 1111", metadata=meta))
 
 for policy_result in (result.policies or {}).values():
@@ -71,6 +76,9 @@ for policy_result in (result.policies or {}).values():
 ## When nothing runs
 
 ```python
+from whitecircle import Event, WhiteCircle
+
+client = WhiteCircle()
 result = client.events.check(Event.user("hello"))  # no metadata
 result.checked  # False
 result.note  # "No policies or metrics were selected for this Event"

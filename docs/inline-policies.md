@@ -5,8 +5,9 @@ Policies run on `events.check()` and `events.check_many()` in addition to the Po
 they need no Condition. Streams do not take them (see [Streaming replies](streaming.md)).
 
 ```python
-from whitecircle import Event, InlinePolicy, Rule
+from whitecircle import Event, InlinePolicy, Rule, WhiteCircle
 
+client = WhiteCircle()
 refund_policy = InlinePolicy(
     external_id="refund-policy",
     name="Refund policy",
@@ -28,6 +29,9 @@ for policy_id, verdict in result.flagged_policies.items():
 ## Reference a stored definition
 
 ```python
+from whitecircle import Event, InlinePolicy, WhiteCircle
+
+client = WhiteCircle()
 result = client.events.check(Event.user("Can I get a refund?"), inline_policies=[InlinePolicy.ref("refund-policy")])
 ```
 

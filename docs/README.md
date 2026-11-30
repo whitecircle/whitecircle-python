@@ -7,7 +7,7 @@ live at https://whitecircle.com/docs.
 
 1. Skim "The model" below: it is everything the SDK assumes you know.
 2. Read [Getting started](getting-started.md) for configuration and how to read a result.
-3. Jump to the page for your task in the table. Pages are independent and assume a configured `client`.
+3. Jump to the page for your task in the table. Pages are independent.
 4. If a check returns no verdict (`result.checked` is `False`), read [Metadata and Conditions](metadata-and-conditions.md).
 
 | Page | Task |

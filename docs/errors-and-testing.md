@@ -7,8 +7,9 @@ such as a missing `environment_id` or two user identifiers at once, raise `Value
 
 ```python
 import whitecircle
-from whitecircle import Event, WhiteCircle
+from whitecircle import WhiteCircle
 
+client = WhiteCircle()
 try:
     result = client.events.check(event)
 except whitecircle.AuthenticationError:  # 401
@@ -35,6 +36,12 @@ in `note`.
 ## Fail open or closed
 
 ```python
+import whitecircle
+from whitecircle import Event, WhiteCircle
+
+client = WhiteCircle()
+
+
 def is_allowed(text: str) -> bool:
     try:
         result = client.events.check(Event.user(text, metadata=meta))
@@ -48,6 +55,8 @@ def is_allowed(text: str) -> bool:
 ## Retries and timeouts
 
 ```python
+from whitecircle import WhiteCircle
+
 client = WhiteCircle(timeout=10.0, max_retries=3)
 quick = client.with_options(timeout=2.0, max_retries=0)
 ```
@@ -143,6 +152,9 @@ fake.events.check.return_value = EventCheckResult.model_validate(
 ## Endpoints the SDK does not wrap
 
 ```python
+from whitecircle import WhiteCircle
+
+client = WhiteCircle()
 client.request("GET", "/api/some/new/endpoint", params={"x": 1})
 client.request("POST", "/api/some/new/endpoint", body={"field": "value"})
 ```

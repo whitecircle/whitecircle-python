@@ -23,6 +23,9 @@ Event.tool_result("send_email", {"status": "sent"}, call_id="call_1")
 Send the same `call_id` on both, or set the result's `parent_event_id` to the call's `event_id`:
 
 ```python
+from whitecircle import Event, WhiteCircle
+
+client = WhiteCircle()
 client.events.check_many(
     [
         Event.tool_call("lookup_order", {"order_id": "4815"}, event_id="lookup_args"),
@@ -39,8 +42,9 @@ client.events.check_many(
 - `links` are outputs the Event consumed, from this run or another run in the Environment, up to 50.
 
 ```python
-from whitecircle import EventLink
+from whitecircle import Event, EventLink, WhiteCircle
 
+client = WhiteCircle()
 run = "run_pr_1234"
 client.events.check(Event.agent("Review this PR", field="input", event_id="main", name="orchestrator"), run_id=run)
 client.events.check(
@@ -66,6 +70,9 @@ Record how long a step took with timezone-aware datetimes (the API needs RFC 333
 ```python
 from datetime import UTC, datetime
 
+from whitecircle import Event, WhiteCircle
+
+client = WhiteCircle()
 started = datetime.now(UTC)
 output = run_search()
 client.events.check(
@@ -76,6 +83,9 @@ client.events.check(
 ## Load the run graph
 
 ```python
+from whitecircle import WhiteCircle
+
+client = WhiteCircle()
 for page in client.runs.iter_graph("run_pr_1234"):
     for node in page.nodes:
         print(node.event_id, node.type, node.status, node.effective_violation)

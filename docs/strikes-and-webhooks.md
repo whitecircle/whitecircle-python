@@ -6,8 +6,9 @@ configured in the dashboard. White Circle does not restrict accounts itself; you
 ## Identify the user on each Event
 
 ```python
-from whitecircle import Event
+from whitecircle import Event, WhiteCircle
 
+client = WhiteCircle()
 meta = {"user": {"id": "user-123", "email": "user@example.com", "ip": "203.0.113.10"}}
 client.events.check(Event.user(text, metadata=meta), external_session_id="conversation_456")
 ```
@@ -15,6 +16,9 @@ client.events.check(Event.user(text, metadata=meta), external_session_id="conver
 ## Read a user's risk
 
 ```python
+from whitecircle import WhiteCircle
+
+client = WhiteCircle()
 risk = client.users.risk(user_id="user-123")  # or email="user@example.com"
 
 if risk.action is not None:  # the action's title as configured for your team, e.g. "Suspend"
@@ -28,6 +32,9 @@ a strike that never expires.
 ## Record a strike yourself
 
 ```python
+from whitecircle import WhiteCircle
+
+client = WhiteCircle()
 created = client.users.strikes.create(
     policy_id=policy.id,
     severity_level_id=severity_level_id,  # must be the Policy's current severity_level_id
@@ -44,6 +51,9 @@ Pass exactly one of `user_id` or `email`, and exactly one of `external_session_i
 Strikes have no public ID; appeal one through its session:
 
 ```python
+from whitecircle import WhiteCircle
+
+client = WhiteCircle()
 strike = client.users.risk(user_id="user-123").strikes[0]
 appeal = client.users.appeals.create(reason="I was quoting a news article", session_id=strike.internal_session_id)
 status = client.users.appeals.get(appeal_id=appeal.appeal_id)
@@ -97,6 +107,9 @@ With FastAPI, pass `await request.body()` and `request.headers` to `unwrap()`.
 import json
 import time
 
+from whitecircle import Webhooks
+
+webhooks = Webhooks()
 body = json.dumps(
     {
         "event_type": "session.violated",

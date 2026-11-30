@@ -78,6 +78,10 @@ Send up to 50 Events in one request, in the order they happened. Each is checked
 gets its own result.
 
 ```python
+from whitecircle import Event, WhiteCircle
+
+client = WhiteCircle()
+
 batch = client.events.check_many(
     [
         Event.user("Refund order 4815, please", event_id="evt_user_1"),
@@ -101,6 +105,10 @@ Metadata does not carry over between Events: put `metadata` on every Event a Con
 Check an assistant reply while your model generates it, and show your user only text that passed:
 
 ```python
+from whitecircle import WhiteCircle
+
+client = WhiteCircle()
+
 reply = client.events.check_stream(
     model_tokens(),  # your iterator of generated text
     external_session_id="conversation_456",
@@ -121,7 +129,9 @@ Stream assistant output only, and check user messages and tool calls with `event
 ## Policies and Conditions
 
 ```python
-from whitecircle import Rule, field
+from whitecircle import Rule, WhiteCircle, field
+
+client = WhiteCircle()
 
 policy = client.policies.create(
     name="No medical advice",
@@ -171,6 +181,9 @@ def receive():
 
 ```python
 import whitecircle
+from whitecircle import Event, WhiteCircle
+
+client = WhiteCircle()
 
 try:
     client.events.check(Event.user("hello"))

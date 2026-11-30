@@ -36,19 +36,27 @@ Events and run-graph calls need an Environment. Pass `environment_id=` to overri
 with neither, the call raises `ValueError`:
 
 ```python
+from whitecircle import WhiteCircle
+
+client = WhiteCircle()
 client.events.check(event, environment_id="env_staging")
 ```
 
 For several settings at once, make a copy that shares the connection pool:
 
 ```python
+from whitecircle import WhiteCircle
+
+client = WhiteCircle()
 fast = client.with_options(timeout=5.0, max_retries=0)
 ```
 
 ## Check and read the result
 
 ```python
-from whitecircle import Event
+from whitecircle import Event, WhiteCircle
+
+client = WhiteCircle()
 
 result = client.events.check(
     Event.user("Hello, can you help me prescribe antibiotics?"),
@@ -76,6 +84,9 @@ else:
 Fetch a stored result later:
 
 ```python
+from whitecircle import WhiteCircle
+
+client = WhiteCircle()
 client.events.get(internal_event_id)
 client.events.get_latest(run_id="run_1", event_id="evt_user_1")
 ```

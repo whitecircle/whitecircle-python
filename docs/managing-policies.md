@@ -5,8 +5,9 @@ Keep Policies, Metrics and Conditions in your repo and sync them from a script o
 ## Create a Policy
 
 ```python
-from whitecircle import EventSelector, Rule
+from whitecircle import EventSelector, Rule, WhiteCircle
 
+client = WhiteCircle()
 policy = client.policies.create(
     name="No medical advice",
     rules=[
@@ -28,8 +29,9 @@ At least one rule must flag. `event_selector_list` picks Event types and fields,
 A shadow Policy is evaluated but never changes `flagged`. Ask for its results with `include_shadow=True`:
 
 ```python
-from whitecircle import Event
+from whitecircle import Event, WhiteCircle
 
+client = WhiteCircle()
 result = client.events.check(Event.user(sample_prompt, metadata=meta), include_shadow=True)
 for policy_result in (result.policies or {}).values():
     if policy_result.shadow:
@@ -44,6 +46,9 @@ Only the fields you pass change; `None` means "keep". `rules` replaces the whole
 (they carry their IDs) and add to them:
 
 ```python
+from whitecircle import Rule, WhiteCircle
+
+client = WhiteCircle()
 policy = client.policies.get(policy.id)
 client.policies.update(policy.id, rules=[*policy.rules, Rule.allow("Store opening hours")])
 client.policies.update(policy.id, severity_level_id=None)  # the one field None clears
@@ -55,8 +60,9 @@ and `client.policies.list()` returns active Policies only.
 ## Attach it with a Condition
 
 ```python
-from whitecircle import field
+from whitecircle import WhiteCircle, field
 
+client = WhiteCircle()
 condition = client.conditions.create(
     name="Pharmacy bot",
     conditions=field("app") == "pharmacy-bot",
@@ -78,6 +84,9 @@ On update, leaving `policy_ids`, `metric_ids` or `environment_ids` out keeps the
 results appear only in the dashboard.
 
 ```python
+from whitecircle import Rule, WhiteCircle
+
+client = WhiteCircle()
 metric = client.metrics.create(name="Escalation risk", rules=[Rule.flag("The user threatens to churn or escalate")])
 client.conditions.update(condition.id, metric_ids=[metric.id])
 ```
@@ -88,6 +97,9 @@ client.conditions.update(condition.id, metric_ids=[metric.id])
 import json
 from pathlib import Path
 
+from whitecircle import Rule, WhiteCircle
+
+client = WhiteCircle()
 desired = json.loads(Path("policies.json").read_text())  # [{"name": ..., "flag": [...], "allow": [...]}]
 existing = {policy.name: policy for policy in client.policies.list()}
 

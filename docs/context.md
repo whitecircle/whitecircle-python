@@ -11,8 +11,9 @@ the Event you sent.
 | neither | none: the Event is checked alone |
 
 ```python
-from whitecircle import Event
+from whitecircle import Event, WhiteCircle
 
+client = WhiteCircle()
 session = "conversation_456"
 client.events.check(Event.user("My account number is 4471"), external_session_id=session)
 client.events.check(Event.tool_result("lookup_account", {"holder": "A. Rivera"}), external_session_id=session)
@@ -25,6 +26,9 @@ with the `system` role. In a `check_many()` batch, list order is context order.
 ## Start the context over
 
 ```python
+from whitecircle import Event, WhiteCircle
+
+client = WhiteCircle()
 client.events.check(Event.reset(), external_session_id=session)
 client.events.check(Event.reset("The user disputes a charge on order 4815."), external_session_id=session)
 ```
@@ -39,6 +43,9 @@ Store history from before you integrated as context, without checking it, with `
 replaces anything stored before:
 
 ```python
+from whitecircle import Event, WhiteCircle
+
+client = WhiteCircle()
 events = [Event.reset()] + [Event.message(m.text, role=m.role) for m in previous_messages]
 for start in range(0, len(events), 50):
     client.events.check_many(events[start : start + 50], external_session_id=session, skip=True)

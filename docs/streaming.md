@@ -6,6 +6,9 @@ output only; check user messages and tool calls with `events.check()` under the 
 ## `check_stream`
 
 ```python
+from whitecircle import WhiteCircle
+
+client = WhiteCircle()
 reply = client.events.check_stream(
     model_tokens(),  # any iterable of strings
     external_session_id="conversation_456",
@@ -39,6 +42,11 @@ your model call stops generating. Text from the flagged batch is never released.
 ## From an OpenAI stream
 
 ```python
+from whitecircle import WhiteCircle
+
+client = WhiteCircle()
+
+
 def openai_tokens(stream):
     for chunk in stream:
         if chunk.choices and (delta := chunk.choices[0].delta.content):
@@ -56,8 +64,9 @@ for text in client.events.check_stream(openai_tokens(stream), external_session_i
 was not fully checked: treat unreleased text as unsafe and, if you retry, send the whole reply in a new stream.
 
 ```python
-from whitecircle import StreamClosedError, StreamError
+from whitecircle import StreamClosedError, StreamError, WhiteCircle
 
+client = WhiteCircle()
 try:
     for text in client.events.check_stream(tokens, external_session_id=conversation_id):
         send_to_user(text)
@@ -79,6 +88,9 @@ Opening the stream raises the usual HTTP errors: `AuthenticationError` (401), `P
 ## Full control: `stream()`
 
 ```python
+from whitecircle import WhiteCircle
+
+client = WhiteCircle()
 with client.events.stream(external_session_id="conversation_456", metadata=meta) as stream:
     for token in model_tokens():
         stream.append(token)

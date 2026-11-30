@@ -7,7 +7,7 @@ checked text, and checks its tool calls. Every call sends only the new Event; ea
 ```python
 from typing import Any
 
-from whitecircle import AsyncWhiteCircle, Event
+from whitecircle import AsyncWhiteCircle
 
 wc = AsyncWhiteCircle()  # WHITECIRCLE_API_KEY, WHITECIRCLE_ENVIRONMENT_ID
 
@@ -20,6 +20,11 @@ def metadata_for(user: User) -> dict[str, Any]:
 ## 1. Check the user's message
 
 ```python
+from whitecircle import AsyncWhiteCircle, Event
+
+wc = AsyncWhiteCircle()
+
+
 async def handle_message(user: User, conversation_id: str, text: str) -> None:
     meta = metadata_for(user)
     check = await wc.events.check(Event.user(text, metadata=meta), external_session_id=conversation_id)
@@ -32,6 +37,13 @@ async def handle_message(user: User, conversation_id: str, text: str) -> None:
 ## 2. Stream the reply
 
 ```python
+from typing import Any
+
+from whitecircle import AsyncWhiteCircle
+
+wc = AsyncWhiteCircle()
+
+
 async def answer(conversation_id: str, meta: dict[str, Any]) -> None:
     reply = wc.events.check_stream(
         llm_tokens(conversation_id),  # AsyncIterator[str] from your model
@@ -54,6 +66,13 @@ Tool output is a common source of leaked data. Check arguments before running th
 sees it; the same `call_id` pairs them.
 
 ```python
+from typing import Any
+
+from whitecircle import AsyncWhiteCircle, Event
+
+wc = AsyncWhiteCircle()
+
+
 async def lookup_order(conversation_id: str, meta: dict[str, Any], order_id: str) -> dict[str, Any]:
     call_id = f"call-{order_id}"
     call = await wc.events.check(
