@@ -44,7 +44,7 @@ have an assistant-only Policy judge your agent's own tool calls (without also ju
 `role="assistant"` on `Event.tool_call(...)` — recommended for agents that log their own tool calls:
 
 ```python
-from whitecircle import Event, EventSelector, Rule, WhiteCircle
+from whitecircle import Event, EventSelector, Rule, WhiteCircle, field
 
 client = WhiteCircle()
 tool_policy = client.policies.create(
@@ -59,8 +59,21 @@ tool_policy = client.policies.create(
     role_list=["assistant"],
     mode="shadow",
 )
+client.conditions.create(
+    name="SQL agent",
+    conditions=field("app") == "sql-agent",
+    environment_ids=["env_prod"],
+    policy_ids=[tool_policy.id],
+    state="Active",
+)
 result = client.events.check(
-    Event.tool_call("run_sql", {"query": "SELECT * FROM orders"}, role="assistant", call_id="c1"),
+    Event.tool_call(
+        "run_sql",
+        {"query": "SELECT * FROM orders"},
+        role="assistant",
+        call_id="c1",
+        metadata={"app": "sql-agent"},
+    ),
     include_shadow=True,
 )
 ```
