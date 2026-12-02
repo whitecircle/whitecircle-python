@@ -83,7 +83,9 @@ Projects with a per-second Event limit enforce a fixed one-second window across 
   on `APIStatusError`) parses `x-ratelimit-events-{limit,remaining,reset,window}` into an `EventsRateLimit`, or `None`
   when the project has no limit or no Event reached the limiter.
 
-Resend rate-limited Events from a normal batch after `rate_limit.reset`:
+If a batch crosses a window reset, a later Event can succeed while an earlier one fails, so resending only the failed
+Events would judge them after Events they preceded; resend the whole batch under a fresh `external_session_id` after
+`rate_limit.reset` to keep the original context order:
 
 ```python
 import time
@@ -94,14 +96,10 @@ client = WhiteCircle()
 pending = [Event.user(f"message {i}") for i in range(10)]
 batch = client.events.check_many(pending, external_session_id="conversation_456")
 
-failed = [
-    event
-    for event, item in zip(pending, batch.results, strict=True)
-    if item.status == "failed" and "rate limit" in (item.note or "").lower()
-]
-if failed:
+rate_limited = any(item.status == "failed" and "rate limit" in (item.note or "").lower() for item in batch.results)
+if rate_limited:
     time.sleep(batch.rate_limit.reset if batch.rate_limit is not None else 1.0)
-    retried = client.events.check_many(failed, external_session_id="conversation_456")
+    retried = client.events.check_many(pending, external_session_id="conversation_456_retry_1")
     print(retried.flagged, retried.rate_limit)
 ```
 
