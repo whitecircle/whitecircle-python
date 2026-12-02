@@ -330,6 +330,7 @@ async def test_check_and_check_many_parse_rate_limit_headers(call: Call, api: Mo
         {**RATE_LIMIT_HEADERS, "x-ratelimit-events-limit": "not-an-int"},
         {**RATE_LIMIT_HEADERS, "x-ratelimit-events-reset": "nan"},
         {**RATE_LIMIT_HEADERS, "x-ratelimit-events-remaining": "-1"},
+        {**RATE_LIMIT_HEADERS, "x-ratelimit-events-window": "0"},
     ],
 )
 async def test_rate_limit_is_none_when_headers_absent_or_invalid(

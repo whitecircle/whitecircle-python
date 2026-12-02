@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Literal, Self, TypeAlias, TypedDict, Unpack, get_args
 
+import httpx2
 import pydantic
 
 from .._models import BaseModel
@@ -196,7 +197,8 @@ class EventsRateLimit(BaseModel):
     """Window length in seconds."""
 
 
-def parse_events_rate_limit(headers: Mapping[str, str]) -> EventsRateLimit | None:
+# Imported by resources/events.py and _exceptions.py.
+def _parse_events_rate_limit(headers: httpx2.Headers) -> EventsRateLimit | None:  # pyright: ignore[reportUnusedFunction]
     raw_limit = headers.get("x-ratelimit-events-limit")
     raw_remaining = headers.get("x-ratelimit-events-remaining")
     raw_reset = headers.get("x-ratelimit-events-reset")
@@ -210,7 +212,7 @@ def parse_events_rate_limit(headers: Mapping[str, str]) -> EventsRateLimit | Non
         window = float(raw_window)
     except ValueError:
         return None
-    if limit < 0 or remaining < 0 or not math.isfinite(reset) or reset < 0 or not math.isfinite(window) or window < 0:
+    if limit < 0 or remaining < 0 or not math.isfinite(reset) or reset < 0 or not math.isfinite(window) or window <= 0:
         return None
     return EventsRateLimit(limit=limit, remaining=remaining, reset=reset, window=window)
 

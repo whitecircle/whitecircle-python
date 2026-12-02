@@ -12,7 +12,7 @@ from ..types.events import (
     EventLookupResult,
     EventsCheckResult,
     EventType,
-    parse_events_rate_limit,
+    _parse_events_rate_limit,
 )
 from ..types.shared import InlinePolicy, Role
 
@@ -25,7 +25,7 @@ _RateLimited = TypeVar("_RateLimited", EventCheckResult, EventsCheckResult)
 
 
 def _with_rate_limit(result: _RateLimited, headers: httpx2.Headers) -> _RateLimited:
-    result.rate_limit = parse_events_rate_limit(headers)
+    result.rate_limit = _parse_events_rate_limit(headers)
     return result
 
 

@@ -110,9 +110,9 @@ class APIStatusError(APIError):
     @property
     def rate_limit(self) -> "EventsRateLimit | None":
         """Per-second Event limiter state from ``x-ratelimit-events-*`` headers, or ``None`` when absent."""
-        from .types.events import parse_events_rate_limit
+        from .types.events import _parse_events_rate_limit
 
-        return parse_events_rate_limit(self.response.headers)
+        return _parse_events_rate_limit(self.response.headers)
 
 
 class BadRequestError(APIStatusError):
