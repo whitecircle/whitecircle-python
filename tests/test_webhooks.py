@@ -1,8 +1,8 @@
 import json
 import time
+import traceback
 from typing import Any
 
-import pydantic
 import pytest
 
 from whitecircle import Webhooks, WebhookVerificationError
@@ -184,11 +184,13 @@ def test_parse_unknown_event_keeps_fields() -> None:
 def test_parse_invalid_body_raises_verification_error(body: bytes) -> None:
     with pytest.raises(WebhookVerificationError, match="not a valid event") as caught:
         Webhooks.parse(body)
-    assert isinstance(caught.value.__cause__, pydantic.ValidationError)
+    assert caught.value.__cause__ is None
 
 
 def test_unwrap_signed_invalid_envelope_raises_verification_error() -> None:
     body, headers = signed({"event_type": "session.violated", "session": {"internal_id": "secret-user-text"}})
     with pytest.raises(WebhookVerificationError, match=r"session\.violation: Field required") as caught:
         Webhooks(SECRET).unwrap(body, headers)
-    assert "secret-user-text" not in str(caught.value)
+    assert caught.value.__cause__ is None
+    formatted = "".join(traceback.format_exception(caught.value))
+    assert "secret-user-text" not in formatted

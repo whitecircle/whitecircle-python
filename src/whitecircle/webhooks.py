@@ -63,4 +63,4 @@ class Webhooks:
                 f"{'.'.join(map(str, problem['loc'])) or 'body'}: {problem['msg']}"
                 for problem in error.errors(include_input=False, include_url=False)
             )
-            raise WebhookVerificationError(f"Webhook body is not a valid event: {problems}") from error
+            raise WebhookVerificationError(f"Webhook body is not a valid event: {problems}") from None
