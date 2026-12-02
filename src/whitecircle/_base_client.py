@@ -314,30 +314,6 @@ class SyncAPIClient(BaseClient):
         self._owns_client = http_client is None
         self._client = http_client or httpx2.Client(limits=DEFAULT_CONNECTION_LIMITS, follow_redirects=False)
 
-    @overload
-    def request(
-        self,
-        method: str,
-        path: str,
-        *,
-        params: Query | None = ...,
-        body: Mapping[str, object] | None = ...,
-        headers: Headers | None = ...,
-        timeout: Timeout | NotGiven = ...,
-        cast_to: type[_T],
-    ) -> _T: ...
-    @overload
-    def request(
-        self,
-        method: str,
-        path: str,
-        *,
-        params: Query | None = ...,
-        body: Mapping[str, object] | None = ...,
-        headers: Headers | None = ...,
-        timeout: Timeout | NotGiven = ...,
-        cast_to: None = ...,
-    ) -> object: ...
     def _send_request(
         self,
         method: str,
@@ -377,6 +353,30 @@ class SyncAPIClient(BaseClient):
             _sleep(delay)
             attempt += 1
 
+    @overload
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Query | None = ...,
+        body: Mapping[str, object] | None = ...,
+        headers: Headers | None = ...,
+        timeout: Timeout | NotGiven = ...,
+        cast_to: type[_T],
+    ) -> _T: ...
+    @overload
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Query | None = ...,
+        body: Mapping[str, object] | None = ...,
+        headers: Headers | None = ...,
+        timeout: Timeout | NotGiven = ...,
+        cast_to: None = ...,
+    ) -> object: ...
     def request(
         self,
         method: str,
@@ -462,30 +462,6 @@ class AsyncAPIClient(BaseClient):
         self._owns_client = http_client is None
         self._client = http_client or httpx2.AsyncClient(limits=DEFAULT_CONNECTION_LIMITS, follow_redirects=False)
 
-    @overload
-    async def request(
-        self,
-        method: str,
-        path: str,
-        *,
-        params: Query | None = ...,
-        body: Mapping[str, object] | None = ...,
-        headers: Headers | None = ...,
-        timeout: Timeout | NotGiven = ...,
-        cast_to: type[_T],
-    ) -> _T: ...
-    @overload
-    async def request(
-        self,
-        method: str,
-        path: str,
-        *,
-        params: Query | None = ...,
-        body: Mapping[str, object] | None = ...,
-        headers: Headers | None = ...,
-        timeout: Timeout | NotGiven = ...,
-        cast_to: None = ...,
-    ) -> object: ...
     async def _send_request(
         self,
         method: str,
@@ -525,6 +501,30 @@ class AsyncAPIClient(BaseClient):
             await _async_sleep(delay)
             attempt += 1
 
+    @overload
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Query | None = ...,
+        body: Mapping[str, object] | None = ...,
+        headers: Headers | None = ...,
+        timeout: Timeout | NotGiven = ...,
+        cast_to: type[_T],
+    ) -> _T: ...
+    @overload
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Query | None = ...,
+        body: Mapping[str, object] | None = ...,
+        headers: Headers | None = ...,
+        timeout: Timeout | NotGiven = ...,
+        cast_to: None = ...,
+    ) -> object: ...
     async def request(
         self,
         method: str,
