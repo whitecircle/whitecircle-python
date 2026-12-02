@@ -24,12 +24,24 @@ All notable changes to this project are documented here. The format follows
   `ValidationError` (a `ValueError`).
 - `policies.create()` and `metrics.create()` now require a non-empty `rules` sequence (omitting `rules` raises
   `TypeError`; passing `[]` raises `ValueError`).
+- `Event.reference()` now rejects `"reset"` (statically via `SelectorType` and at runtime with `ValueError`).
+- `Field.is_in()` and `Field.not_in()` now reject bare `str`, `bytes` and `bytearray` values (statically and with
+  `TypeError`) instead of iterating characters.
 
 ### Added
 
 - `Event.tool_call()`, `tool_result()`, `tool_definition()`, and `agent()` now accept optional `role=` to override
   Policy direction (for example `Event.tool_call(..., role="assistant")` so an assistant-only Policy judges an agent's
   own tool calls).
+- `artifacts.check()` now accepts optional `trace_id` and `span_id`.
+
+### Fixed
+
+- `Webhooks.parse()` no longer attaches the raw `pydantic.ValidationError` as `__cause__`, keeping webhook payload
+  content out of formatted tracebacks.
+- Streaming: `close()` now clears the socket so post-close calls raise `WhiteCircleError`; binary WebSocket frames
+  raise `StreamError("invalid_frame", ...)` instead of leaking `httpx2` exceptions; `connect()` honors the client read
+  timeout while waiting for `ready`.
 
 ## [0.1.0] - 2026-11-29
 
