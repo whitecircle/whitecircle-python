@@ -20,8 +20,8 @@ class Artifacts(SyncAPIResource):
         metadata: ArtifactMetadata | None = None,
         timeout: Timeout | NotGiven = not_given,
     ) -> ArtifactCheckResult:
-        """Check an image. ``role`` selects Policies by Applies To: ``"assistant"`` runs output and any,
-        another role runs input and any, no role runs only any.
+        """Check an image. ``role`` matches each Policy's ``role_list``: ``"assistant"`` runs ``[]`` or
+        ``"assistant"``, another role runs ``[]`` or ``"user"``, and no role runs only ``[]``.
 
         ``metadata`` groups scalars by name, such as ``{"user": {"id": "u_1"}}``. The API supports only images and
         checks them before it answers.
@@ -79,8 +79,8 @@ class AsyncArtifacts(AsyncAPIResource):
         metadata: ArtifactMetadata | None = None,
         timeout: Timeout | NotGiven = not_given,
     ) -> ArtifactCheckResult:
-        """Check an image. ``role`` selects Policies by Applies To: ``"assistant"`` runs output and any,
-        another role runs input and any, no role runs only any.
+        """Check an image. ``role`` matches each Policy's ``role_list``: ``"assistant"`` runs ``[]`` or
+        ``"assistant"``, another role runs ``[]`` or ``"user"``, and no role runs only ``[]``.
 
         ``metadata`` groups scalars by name, such as ``{"user": {"id": "u_1"}}``. The API supports only images and
         checks them before it answers.

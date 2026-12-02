@@ -5,6 +5,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Removed `applies_to`, `content_type`, `AppliesTo` and `ContentType` from `policies` and `metrics` (`create()`,
+  `update()`, `list()`), the `Policy` model and type exports. Target Policies with `event_selector_list` and
+  `role_list` instead:
+  - `applies_to="output"` -> `role_list=["assistant"]`; `applies_to="input"` -> `role_list=["user"]`;
+    `applies_to="any"` -> `role_list=[]`. Note that `role_list=["assistant"]` excludes tool-call arguments today; use
+    `role_list=[]` (or avoid restricting to `["assistant"]`) to judge `tool/arguments`.
+  - `content_type="artifact"` -> `event_selector_list=[EventSelector(type="artifact")]`; `content_type="session"` ->
+    `event_selector_list=[EventSelector(type="message", field="content"), EventSelector(type="message", field="delta")]`;
+    `content_type="any"` -> both (the server default when `event_selector_list` is omitted).
+  - `list(applies_to=...)` / `list(content_type=...)` -> filter `list()` on `role_list` / `event_selector_list`.
+- Removed `"reset"` from `SelectorType` (the API rejects `"reset"` selectors).
+
 ## [0.1.0] - 2026-11-29
 
 0.1.0 is the first published release. It targets API version `2026-06-01` only and provides sync and async

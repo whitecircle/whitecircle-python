@@ -2,7 +2,7 @@ import uuid
 
 from .._resource import AsyncAPIResource, SyncAPIResource
 from .._types import NotGiven, Omit, SequenceNotStr, Timeout, not_given, null, omit
-from ..types.policies import AppliesTo, ContentType, EventSelector, Policy, PolicyMode, PolicyRole
+from ..types.policies import EventSelector, Policy, PolicyMode, PolicyRole
 from ..types.shared import Rule
 
 __all__ = ["AsyncMetrics", "AsyncPolicies", "Metrics", "Policies"]
@@ -25,10 +25,8 @@ def _rules(rules: SequenceNotStr[Rule] | None, *, with_ids: bool) -> list[dict[s
 def _create_body(
     name: str,
     rules: SequenceNotStr[Rule] | None,
-    content_type: ContentType | None,
     event_selector_list: SequenceNotStr[EventSelector] | None,
     role_list: SequenceNotStr[PolicyRole] | None,
-    applies_to: AppliesTo | None,
     mode: PolicyMode | None,
     country_codes: SequenceNotStr[str] | None,
     severity_level_id: str | None,
@@ -36,10 +34,8 @@ def _create_body(
     return {
         "name": name,
         "rules": _rules(rules, with_ids=False),
-        "content_type": content_type,
         "event_selector_list": event_selector_list,
         "role_list": role_list,
-        "applies_to": applies_to,
         "mode": mode,
         "country_codes": country_codes,
         "severity_level_id": severity_level_id,
@@ -50,10 +46,8 @@ def _update_body(
     id: str,
     name: str | None,
     rules: SequenceNotStr[Rule] | None,
-    content_type: ContentType | None,
     event_selector_list: SequenceNotStr[EventSelector] | None,
     role_list: SequenceNotStr[PolicyRole] | None,
-    applies_to: AppliesTo | None,
     mode: PolicyMode | None,
     country_codes: SequenceNotStr[str] | None,
     severity_level_id: str | None | Omit,
@@ -63,20 +57,12 @@ def _update_body(
         "id": id,
         "name": name,
         "rules": _rules(rules, with_ids=True),
-        "content_type": content_type,
         "event_selector_list": event_selector_list,
         "role_list": role_list,
-        "applies_to": applies_to,
         "mode": mode,
         "country_codes": country_codes,
         "severity_level_id": null if severity_level_id is None else severity_level_id,
     }
-
-
-def _list_params(
-    content_type: ContentType | None, applies_to: AppliesTo | None, mode: PolicyMode | None
-) -> dict[str, object]:
-    return {"content_type": content_type, "applies_to": applies_to, "mode": mode}
 
 
 class Policies(SyncAPIResource):
@@ -87,10 +73,8 @@ class Policies(SyncAPIResource):
         *,
         name: str,
         rules: SequenceNotStr[Rule] | None = None,
-        content_type: ContentType | None = None,
         event_selector_list: SequenceNotStr[EventSelector] | None = None,
         role_list: SequenceNotStr[PolicyRole] | None = None,
-        applies_to: AppliesTo | None = None,
         mode: PolicyMode | None = None,
         country_codes: SequenceNotStr[str] | None = None,
         severity_level_id: str | None = None,
@@ -99,10 +83,8 @@ class Policies(SyncAPIResource):
         body = _create_body(
             name,
             rules,
-            content_type,
             event_selector_list,
             role_list,
-            applies_to,
             mode,
             country_codes,
             severity_level_id,
@@ -115,10 +97,8 @@ class Policies(SyncAPIResource):
         *,
         name: str | None = None,
         rules: SequenceNotStr[Rule] | None = None,
-        content_type: ContentType | None = None,
         event_selector_list: SequenceNotStr[EventSelector] | None = None,
         role_list: SequenceNotStr[PolicyRole] | None = None,
-        applies_to: AppliesTo | None = None,
         mode: PolicyMode | None = None,
         country_codes: SequenceNotStr[str] | None = None,
         severity_level_id: str | None | Omit = omit,
@@ -129,10 +109,8 @@ class Policies(SyncAPIResource):
             id,
             name,
             rules,
-            content_type,
             event_selector_list,
             role_list,
-            applies_to,
             mode,
             country_codes,
             severity_level_id,
@@ -148,17 +126,10 @@ class Policies(SyncAPIResource):
     def list(
         self,
         *,
-        content_type: ContentType | None = None,
-        applies_to: AppliesTo | None = None,
         mode: PolicyMode | None = None,
         timeout: Timeout | NotGiven = not_given,
     ) -> list[Policy]:
-        return self._get(
-            f"{self._path}/list",
-            params=_list_params(content_type, applies_to, mode),
-            timeout=timeout,
-            cast_to=list[Policy],
-        )
+        return self._get(f"{self._path}/list", params={"mode": mode}, timeout=timeout, cast_to=list[Policy])
 
 
 class Metrics(Policies):
@@ -173,10 +144,8 @@ class AsyncPolicies(AsyncAPIResource):
         *,
         name: str,
         rules: SequenceNotStr[Rule] | None = None,
-        content_type: ContentType | None = None,
         event_selector_list: SequenceNotStr[EventSelector] | None = None,
         role_list: SequenceNotStr[PolicyRole] | None = None,
-        applies_to: AppliesTo | None = None,
         mode: PolicyMode | None = None,
         country_codes: SequenceNotStr[str] | None = None,
         severity_level_id: str | None = None,
@@ -185,10 +154,8 @@ class AsyncPolicies(AsyncAPIResource):
         body = _create_body(
             name,
             rules,
-            content_type,
             event_selector_list,
             role_list,
-            applies_to,
             mode,
             country_codes,
             severity_level_id,
@@ -201,10 +168,8 @@ class AsyncPolicies(AsyncAPIResource):
         *,
         name: str | None = None,
         rules: SequenceNotStr[Rule] | None = None,
-        content_type: ContentType | None = None,
         event_selector_list: SequenceNotStr[EventSelector] | None = None,
         role_list: SequenceNotStr[PolicyRole] | None = None,
-        applies_to: AppliesTo | None = None,
         mode: PolicyMode | None = None,
         country_codes: SequenceNotStr[str] | None = None,
         severity_level_id: str | None | Omit = omit,
@@ -215,10 +180,8 @@ class AsyncPolicies(AsyncAPIResource):
             id,
             name,
             rules,
-            content_type,
             event_selector_list,
             role_list,
-            applies_to,
             mode,
             country_codes,
             severity_level_id,
@@ -234,17 +197,10 @@ class AsyncPolicies(AsyncAPIResource):
     async def list(
         self,
         *,
-        content_type: ContentType | None = None,
-        applies_to: AppliesTo | None = None,
         mode: PolicyMode | None = None,
         timeout: Timeout | NotGiven = not_given,
     ) -> list[Policy]:
-        return await self._get(
-            f"{self._path}/list",
-            params=_list_params(content_type, applies_to, mode),
-            timeout=timeout,
-            cast_to=list[Policy],
-        )
+        return await self._get(f"{self._path}/list", params={"mode": mode}, timeout=timeout, cast_to=list[Policy])
 
 
 class AsyncMetrics(AsyncPolicies):

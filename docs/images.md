@@ -31,9 +31,9 @@ client.artifacts.get(result.internal_artifact_id)
 client.artifacts.get_by_external_id("upload_123")  # the latest check with this ID
 ```
 
-`role` selects Policies by their Applies To setting: `"assistant"` runs *output* and *any* Policies, any other role
-runs *input* and *any*, and no role runs only *any*. `environment_id` is optional here; the key's Environment is
-used. The API supports only images, not video or website pages, and checks them before it answers.
+`role` matches each Policy's `role_list`: `"assistant"` runs Policies whose `role_list` is `[]` or contains
+`"assistant"`, any other role runs `[]` or `"user"`, and no role runs only `role_list=[]`. `environment_id` is
+optional here; the key's Environment is used. The API supports only images, not video or website pages, and checks them before it answers.
 Right after a check, `get()` and `get_by_external_id()` can raise `NotFoundError` for a few seconds while the
 result is stored.
 

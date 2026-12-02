@@ -17,8 +17,6 @@ from .events import (
     EventType,
 )
 from .policies import (
-    AppliesTo,
-    ContentType,
     EventSelector,
     Policy,
     PolicyMode,
@@ -67,7 +65,6 @@ __all__ = [
     "Appeal",
     "AppealCreateResult",
     "AppealStatus",
-    "AppliesTo",
     "ArtifactCheckResult",
     "ArtifactContent",
     "ArtifactMetadata",
@@ -78,7 +75,6 @@ __all__ = [
     "Condition",
     "ConditionState",
     "ContentField",
-    "ContentType",
     "EdgeKind",
     "EnabledByCondition",
     "Event",

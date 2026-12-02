@@ -128,8 +128,8 @@ def test_custom_and_per_request_headers(api: MockAPI) -> None:
 
 def test_body_and_params_are_prepared(client: WhiteCircle, api: MockAPI) -> None:
     api.json(body=[])
-    client.request("GET", "/api/policy/list", params={"mode": "prod", "applies_to": None, "content_type": omit})
-    assert dict(api.last.url.params) == {"mode": "prod"}
+    client.request("GET", "/api/run/graph", params={"run_id": "run_1", "limit": None, "after": omit})
+    assert dict(api.last.url.params) == {"run_id": "run_1"}
 
     api.json(body={})
     client.request("POST", "/api/condition/create", body={"name": "n", "description": None, "state": omit})

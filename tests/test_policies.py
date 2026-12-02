@@ -1,7 +1,9 @@
 import pytest
 
-from whitecircle import EventSelector, Rule
+import whitecircle
+from whitecircle import EventSelector, Rule, types
 from whitecircle.types import Policy
+from whitecircle.types import policies as policy_types
 
 from .conftest import Call, MockAPI
 
@@ -10,7 +12,7 @@ POLICY = {
     "name": "No PII",
     "rules": [{"id": "11111111-1111-4111-8111-111111111111", "flagged_content": "Sharing PII"}],
     "content_type": "any",
-    "event_selector_list": [{"type": "message"}],
+    "event_selector_list": [{"type": "message", "field": "content"}],
     "role_list": [],
     "applies_to": "any",
     "mode": "prod",
@@ -31,7 +33,8 @@ async def test_create_sends_rules_without_ids_or_unknown_keys(
         "create",
         name="No PII",
         rules=[copied, Rule.allow("Order numbers")],
-        event_selector_list=[EventSelector(type="tool", field="output")],
+        event_selector_list=[EventSelector(type="tool", field="output"), EventSelector(type="artifact", kind="image")],
+        role_list=[],
         mode="shadow",
     )
     assert isinstance(policy, Policy)
@@ -39,7 +42,8 @@ async def test_create_sends_rules_without_ids_or_unknown_keys(
     assert api.last_json() == {
         "name": "No PII",
         "rules": [{"flagged_content": "Sharing PII"}, {"allowed_content": "Order numbers"}],
-        "event_selector_list": [{"type": "tool", "field": "output"}],
+        "event_selector_list": [{"type": "tool", "field": "output"}, {"type": "artifact", "kind": "image"}],
+        "role_list": [],
         "mode": "shadow",
     }
 
@@ -57,8 +61,8 @@ async def test_update_keeps_rule_ids_and_gives_new_rules_one(call: Call, api: Mo
 
 async def test_update_sends_only_given_fields(call: Call, api: MockAPI) -> None:
     api.json(200, POLICY)
-    await call("policies", "update", "pol_1", name=None, rules=None, mode="prod")
-    assert api.last_json() == {"id": "pol_1", "mode": "prod"}
+    await call("policies", "update", "pol_1", name=None, rules=None, role_list=["assistant"], mode="prod")
+    assert api.last_json() == {"id": "pol_1", "role_list": ["assistant"], "mode": "prod"}
 
 
 async def test_update_clears_severity_level_only_when_asked(call: Call, api: MockAPI) -> None:
@@ -89,3 +93,27 @@ async def test_policy_routes_never_get_an_environment(call: Call, api: MockAPI) 
     api.json(200, [])
     await call("policies", "list")
     assert api.last.url.raw_path == b"/api/policy/list"
+
+
+def test_policy_parses_server_payload_carrying_removed_targeting_fields() -> None:
+    policy = Policy.model_validate(POLICY)
+    assert policy.id == "pol_1"
+    assert policy.role_list == []
+    assert "applies_to" not in Policy.model_fields
+    assert "content_type" not in Policy.model_fields
+    assert policy.model_extra == {"content_type": "any", "applies_to": "any"}
+    for name in ("AppliesTo", "ContentType"):
+        assert not hasattr(whitecircle, name)
+        assert not hasattr(types, name)
+        assert not hasattr(policy_types, name)
+
+
+@pytest.mark.parametrize("resource", ["policies", "metrics"])
+@pytest.mark.parametrize(("param", "value"), [("applies_to", "output"), ("content_type", "any")])
+async def test_removed_targeting_parameters_raise_type_error(call: Call, resource: str, param: str, value: str) -> None:
+    with pytest.raises(TypeError, match=param):
+        await call(resource, "create", name="No PII", **{param: value})
+    with pytest.raises(TypeError, match=param):
+        await call(resource, "update", "pol_1", **{param: value})
+    with pytest.raises(TypeError, match=param):
+        await call(resource, "list", **{param: value})

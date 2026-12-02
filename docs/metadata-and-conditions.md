@@ -91,8 +91,8 @@ A stream does not report "not checked": with no matching Condition every batch p
 2. The path matches exactly: `user.region` needs `{"user": {"region": ...}}`, not `{"user.region": ...}`. A
    missing field never matches, except with `.not_exists()`.
 3. The type matches: `field("user.age") >= 18` needs a number, not `"18"`.
-4. The Policy selects this Event type and field, and its Applies To fits the role (`output` Policies skip user
-   messages).
+4. The Policy selects this Event type and field, and its `role_list` includes the Event's role (`["assistant"]`
+   skips user messages and `tool/arguments`).
 
 ## Inline Policies
 

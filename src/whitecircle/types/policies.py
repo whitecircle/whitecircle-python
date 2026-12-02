@@ -5,8 +5,6 @@ from .._models import BaseModel
 from .shared import Rule
 
 __all__ = [
-    "AppliesTo",
-    "ContentType",
     "EventSelector",
     "Policy",
     "PolicyMode",
@@ -15,16 +13,18 @@ __all__ = [
     "SelectorType",
 ]
 
-ContentType: TypeAlias = Literal["session", "artifact", "any"]
-AppliesTo: TypeAlias = Literal["input", "output", "any"]
 PolicyMode: TypeAlias = Literal["prod", "shadow"]
 PolicyState: TypeAlias = Literal["active", "inactive", "draft"]
 PolicyRole: TypeAlias = Literal["user", "assistant"]
-SelectorType: TypeAlias = Literal["message", "tool", "function", "agent", "artifact", "reasoning", "reset"]
+SelectorType: TypeAlias = Literal["message", "tool", "function", "agent", "artifact", "reasoning"]
 
 
 class EventSelector(BaseModel):
-    """Which Event type, and optionally which field, a Policy evaluates."""
+    """Which Event type and field a Policy evaluates.
+
+    ``field`` is required for every type except ``artifact``, which takes an optional ``kind`` (such as ``"image"``)
+    instead.
+    """
 
     type: SelectorType | str
     field: str | None = None
@@ -37,11 +37,9 @@ class Policy(BaseModel):
     id: str
     name: str
     rules: list[Rule]
-    content_type: ContentType | str
     event_selector_list: list[EventSelector]
     role_list: list[PolicyRole | str]
     """Empty means every role."""
-    applies_to: AppliesTo | str
     mode: PolicyMode | str
     """``shadow`` Policies are evaluated but never affect ``flagged``."""
     created_at: datetime

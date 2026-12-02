@@ -18,6 +18,10 @@ Event.tool_result("send_email", {"status": "sent"}, call_id="call_1")
 
 `function` Events work the same way: `Event(type="function", name="...", arguments={...})`.
 
+Default Policy selectors cover only `message` and `artifact` Events, so tool, function, agent and reasoning Events are
+skipped until a Policy selects their type and field (and does not restrict `role_list` to `["assistant"]` for
+`tool/arguments`). See [Judge tool calls](managing-policies.md#judge-tool-calls).
+
 ## Pair a call with its result
 
 Send the same `call_id` on both, or set the result's `parent_event_id` to the call's `event_id`:
