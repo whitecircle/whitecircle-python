@@ -3,7 +3,7 @@ import contextlib
 import json
 import socket
 import threading
-from collections.abc import AsyncIterator, Iterator, MutableMapping
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator, MutableMapping
 from typing import Any, Literal
 
 import httpx2
@@ -447,3 +447,58 @@ async def test_connect_times_out_waiting_for_ready(mode: Mode) -> None:
         with pytest.raises(APITimeoutError):
             await AsyncEventStream(client, environment_id=ENVIRONMENT_ID).connect()
         await server.wait_for("closed")
+
+
+async def test_client_events_stream_and_check_stream_wiring(mode: Mode) -> None:
+    server1 = Server(("recv", 1), READY, ("recv", 2), check(1), FINISHED)
+    server2 = Server(("recv", 1), READY, ("recv", 2), check(1), FINISHED)
+
+    if mode == "sync":
+        with httpx2.Client(transport=SocketTransport(server1)) as sync_http:
+            sync_client = WhiteCircle(api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=sync_http)
+            with sync_client.events.stream(external_session_id="conv_1") as stream:
+                stream.append("Hi")
+                stream.finish()
+                assert [msg.type for msg in stream] == ["check", "completed"]
+        with httpx2.Client(transport=SocketTransport(server2)) as sync_http:
+            sync_client = WhiteCircle(api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=sync_http)
+            reply = sync_client.events.check_stream(iter(["Hi"]), external_session_id="conv_1")
+            assert list(reply) == ["Hi"]
+            assert reply.result.outcome == "finish"
+        return
+
+    async with async_http(server1) as http_client:
+        client = AsyncWhiteCircle(api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=http_client)
+        async with client.events.stream(external_session_id="conv_1") as async_stream:
+            await async_stream.append("Hi")
+            await async_stream.finish()
+            assert [msg.type async for msg in async_stream] == ["check", "completed"]
+    async with async_http(server2) as http_client:
+        client = AsyncWhiteCircle(api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=http_client)
+        async_reply = client.events.check_stream(iter(["Hi"]), external_session_id="conv_1")
+        assert [text async for text in async_reply] == ["Hi"]
+        assert async_reply.result.outcome == "finish"
+
+
+async def test_async_checked_stream_closes_async_generator_when_flagged() -> None:
+    produced = 0
+    closed = False
+
+    async def tokens() -> AsyncGenerator[str]:
+        nonlocal produced, closed
+        try:
+            for produced in range(100_000):
+                yield f"t{produced} "
+        finally:
+            closed = True
+
+    flagged = ("send", {"type": "completed", "code": "flagged"})
+    server = Server(("recv", 1), READY, ("recv", 2), check(1), check(2, flagged=True), flagged, CLOSE)
+    async with async_http(server) as http_client:
+        client = AsyncWhiteCircle(api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=http_client)
+        reply = client.events.check_stream(tokens())
+        released = [text async for text in reply]
+        assert released == ["t0 "]
+        assert reply.result.flagged
+        assert closed
+        assert produced < 99_999

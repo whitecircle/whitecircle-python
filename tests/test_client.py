@@ -27,6 +27,7 @@ from whitecircle import (
     WhiteCircleError,
     omit,
 )
+from whitecircle._base_client import path_param
 from whitecircle._logs import SensitiveHeadersFilter, logger, setup_logging
 from whitecircle._models import BaseModel, prepare_body
 from whitecircle._types import null
@@ -380,7 +381,9 @@ def test_default_timeout(client: WhiteCircle, api: MockAPI) -> None:
     assert api.last.extensions["timeout"] == {"connect": None, "read": None, "write": None, "pool": None}
 
 
-async def test_async_request_retry_and_errors(async_client: AsyncWhiteCircle, api: MockAPI) -> None:
+async def test_async_request_retry_and_errors(
+    async_client: AsyncWhiteCircle, api: MockAPI, sleeps: list[float]
+) -> None:
     api.json(503, {"error": "busy"})
     api.json(200, {"ok": True})
     assert await async_client.request("POST", "/api/event", body={"a": 1}) == {"ok": True}
@@ -395,6 +398,28 @@ async def test_async_request_retry_and_errors(async_client: AsyncWhiteCircle, ap
     with pytest.raises(RateLimitError):
         await async_client.request("POST", "/api/event", body={})
     assert len(api.requests) == 4
+
+    # GET retries 502 and 504; 429 waits at least 1s; ConnectError retries on POST.
+    api.json(502, {})
+    api.json(504, {})
+    api.json(200, {"ok": "get"})
+    assert await async_client.request("GET", "/api/usage") == {"ok": "get"}
+
+    before_429 = len(sleeps)
+    api.json(429, {"error": "Too many requests"})
+    api.json(200, {"ok": "429"})
+    assert await async_client.request("POST", "/api/event", body={}) == {"ok": "429"}
+    assert sleeps[before_429] >= 1.0
+
+    api.reply(httpx2.ConnectError("refused"))
+    api.json(200, {"ok": "conn"})
+    assert await async_client.request("POST", "/api/event", body={}) == {"ok": "conn"}
+
+
+def test_path_param_rejects_empty_and_escapes_slashes() -> None:
+    with pytest.raises(ValueError):
+        path_param("")
+    assert path_param("a/b c") == "a%2Fb%20c"
 
 
 async def test_async_copy_and_close() -> None:

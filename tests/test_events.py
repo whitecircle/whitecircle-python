@@ -1,3 +1,4 @@
+import inspect
 from datetime import UTC, datetime
 from typing import Any
 
@@ -6,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from whitecircle import ArtifactContent, AsyncWhiteCircle, Event, EventLink, InlinePolicy, Rule, WhiteCircle
+from whitecircle.types import EventCheckResult
 
 from .conftest import API_KEY, Call, MockAPI
 
@@ -153,7 +155,22 @@ async def test_events_require_an_environment(method: str, args: tuple[Any, ...],
     async with httpx2.AsyncClient(transport=transport) as async_http_client:
         events = AsyncWhiteCircle(api_key=API_KEY, http_client=async_http_client).events
         with pytest.raises(ValueError, match="environment_id"):
-            await getattr(events, method)(*args, **kwargs)
+            result = getattr(events, method)(*args, **kwargs)
+            if inspect.isawaitable(result):
+                await result
+
+
+def test_shadow_only_result_is_not_checked() -> None:
+    result = EventCheckResult.model_validate(
+        {
+            "flagged": False,
+            "policies": {"pol_shadow": {"flagged": True, "name": "Shadow", "shadow": True}},
+            "event": {"type": "message", "status": "completed", "event_id": "evt_1"},
+            "run_id": "run_1",
+        }
+    )
+    assert result.checked is False
+    assert result.flagged_policies == {}
 
 
 def test_constructors_set_one_content_field() -> None:

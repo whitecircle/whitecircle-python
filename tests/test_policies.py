@@ -37,6 +37,8 @@ async def test_create_sends_rules_without_ids_or_unknown_keys(
         event_selector_list=[EventSelector(type="tool", field="output"), EventSelector(type="artifact", kind="image")],
         role_list=[],
         mode="shadow",
+        country_codes=["DE", "FR"],
+        severity_level_id="sev_1",
     )
     assert isinstance(policy, Policy)
     assert (api.last.method, api.last.url.path) == ("POST", f"{prefix}/create")
@@ -46,6 +48,8 @@ async def test_create_sends_rules_without_ids_or_unknown_keys(
         "event_selector_list": [{"type": "tool", "field": "output"}, {"type": "artifact", "kind": "image"}],
         "role_list": [],
         "mode": "shadow",
+        "country_codes": ["DE", "FR"],
+        "severity_level_id": "sev_1",
     }
 
 
@@ -62,8 +66,24 @@ async def test_update_keeps_rule_ids_and_gives_new_rules_one(call: Call, api: Mo
 
 async def test_update_sends_only_given_fields(call: Call, api: MockAPI) -> None:
     api.json(200, POLICY)
-    await call("policies", "update", "pol_1", name=None, rules=None, role_list=["assistant"], mode="prod")
-    assert api.last_json() == {"id": "pol_1", "role_list": ["assistant"], "mode": "prod"}
+    await call(
+        "policies",
+        "update",
+        "pol_1",
+        name=None,
+        rules=None,
+        event_selector_list=[EventSelector(type="tool", field="arguments")],
+        role_list=["assistant"],
+        country_codes=["US"],
+        mode="prod",
+    )
+    assert api.last_json() == {
+        "id": "pol_1",
+        "event_selector_list": [{"type": "tool", "field": "arguments"}],
+        "role_list": ["assistant"],
+        "country_codes": ["US"],
+        "mode": "prod",
+    }
 
 
 async def test_update_clears_severity_level_only_when_asked(call: Call, api: MockAPI) -> None:
@@ -76,18 +96,19 @@ async def test_update_clears_severity_level_only_when_asked(call: Call, api: Moc
     assert api.last_json() == {"id": "met_1", "severity_level_id": "sev_1"}
 
 
-async def test_delete_get_and_list(call: Call, api: MockAPI) -> None:
+@pytest.mark.parametrize(("resource", "prefix"), [("policies", "/api/policy"), ("metrics", "/api/metric")])
+async def test_delete_get_and_list(call: Call, api: MockAPI, resource: str, prefix: str) -> None:
     api.json(200, POLICY)
     api.json(200, POLICY)
     api.json(200, [POLICY, POLICY])
-    await call("policies", "delete", "pol_1")
-    assert (api.last.method, api.last.url.path, api.last_json()) == ("POST", "/api/policy/delete", {"id": "pol_1"})
-    await call("policies", "get", "pol_1")
-    assert (api.last.method, api.last.url.raw_path) == ("GET", b"/api/policy/get_by_id?id=pol_1")
-    policies = await call("policies", "list", mode="shadow")
-    assert api.last.url.raw_path == b"/api/policy/list?mode=shadow"
-    assert [policy.id for policy in policies] == ["pol_1", "pol_1"]
-    assert policies[0].rules[0].flagged_content == "Sharing PII"
+    await call(resource, "delete", "pol_1")
+    assert (api.last.method, api.last.url.path, api.last_json()) == ("POST", f"{prefix}/delete", {"id": "pol_1"})
+    await call(resource, "get", "pol_1")
+    assert (api.last.method, api.last.url.raw_path) == ("GET", f"{prefix}/get_by_id?id=pol_1".encode())
+    items = await call(resource, "list", mode="shadow")
+    assert api.last.url.raw_path == f"{prefix}/list?mode=shadow".encode()
+    assert [item.id for item in items] == ["pol_1", "pol_1"]
+    assert items[0].rules[0].flagged_content == "Sharing PII"
 
 
 async def test_policy_routes_never_get_an_environment(call: Call, api: MockAPI) -> None:
