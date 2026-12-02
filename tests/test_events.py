@@ -6,8 +6,18 @@ import httpx2
 import pytest
 from pydantic import ValidationError
 
-from whitecircle import ArtifactContent, AsyncWhiteCircle, Event, EventLink, InlinePolicy, Rule, WhiteCircle
-from whitecircle.types import EventCheckResult
+from whitecircle import (
+    ArtifactContent,
+    AsyncWhiteCircle,
+    Event,
+    EventLink,
+    InlinePolicy,
+    InternalServerError,
+    RateLimitError,
+    Rule,
+    WhiteCircle,
+)
+from whitecircle.types import EventCheckResult, EventsRateLimit
 
 from .conftest import API_KEY, Call, MockAPI
 
@@ -285,3 +295,62 @@ def test_tool_and_agent_constructors_accept_role() -> None:
         "name": "worker",
         "role": "assistant",
     }
+
+
+RATE_LIMIT_HEADERS = {
+    "x-ratelimit-events-limit": "5",
+    "x-ratelimit-events-remaining": "3",
+    "x-ratelimit-events-reset": "1",
+    "x-ratelimit-events-window": "1",
+}
+
+
+async def test_check_and_check_many_parse_rate_limit_headers(call: Call, api: MockAPI) -> None:
+    api.json(200, CHECK_RESPONSE, headers={k.title(): v for k, v in RATE_LIMIT_HEADERS.items()})
+    single = await call("events", "check", Event.user("hi"))
+    assert single.rate_limit == EventsRateLimit(limit=5, remaining=3, reset=1.0, window=1.0)
+    with pytest.raises(ValidationError):
+        single.rate_limit.remaining = 0  # frozen model
+
+    api.json(
+        200,
+        {"flagged": False, "run_id": "run_1", "messages": [result("message", "evt_1")]},
+        headers={**RATE_LIMIT_HEADERS, "x-ratelimit-events-remaining": "0", "x-ratelimit-events-reset": "0.5"},
+    )
+    batch = await call("events", "check_many", [Event.user("hi", event_id="evt_1")])
+    assert batch.rate_limit == EventsRateLimit(limit=5, remaining=0, reset=0.5, window=1.0)
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"x-ratelimit-limit": "350", "x-ratelimit-remaining": "349", "x-ratelimit-reset": "1"},
+        {"x-ratelimit-events-limit": "5", "x-ratelimit-events-remaining": "3"},
+        {**RATE_LIMIT_HEADERS, "x-ratelimit-events-limit": "not-an-int"},
+        {**RATE_LIMIT_HEADERS, "x-ratelimit-events-reset": "nan"},
+        {**RATE_LIMIT_HEADERS, "x-ratelimit-events-remaining": "-1"},
+    ],
+)
+async def test_rate_limit_is_none_when_headers_absent_or_invalid(
+    call: Call, api: MockAPI, headers: dict[str, str]
+) -> None:
+    api.json(200, CHECK_RESPONSE, headers=headers)
+    checked = await call("events", "check", Event.user("hi"))
+    assert checked.rate_limit is None
+
+
+async def test_api_status_error_exposes_rate_limit_headers(call: Call, api: MockAPI) -> None:
+    api.json(
+        429,
+        {"error": "Monthly request quota exceeded"},
+        headers={**RATE_LIMIT_HEADERS, "x-ratelimit-events-remaining": "0"},
+    )
+    with pytest.raises(RateLimitError) as caught_429:
+        await call("events", "check_many", [Event.user("hi")], skip=True)
+    assert caught_429.value.rate_limit == EventsRateLimit(limit=5, remaining=0, reset=1.0, window=1.0)
+
+    api.json(500, {"error": "boom"})
+    with pytest.raises(InternalServerError) as caught_500:
+        await call("events", "check", Event.user("hi"))
+    assert caught_500.value.rate_limit is None

@@ -1,3 +1,4 @@
+import math
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Literal, Self, TypeAlias, TypedDict, Unpack, get_args
@@ -23,6 +24,7 @@ __all__ = [
     "EventStatus",
     "EventType",
     "EventsCheckResult",
+    "EventsRateLimit",
 ]
 
 EventType: TypeAlias = Literal["message", "artifact", "tool", "function", "agent", "reasoning", "reset"]
@@ -179,6 +181,40 @@ class Event(BaseModel):
         return cls(type=type, event_id=event_id, **_given(run_id=run_id))
 
 
+class EventsRateLimit(BaseModel):
+    """Per-second Event limiter state from ``x-ratelimit-events-*`` response headers."""
+
+    model_config = pydantic.ConfigDict(frozen=True, extra="allow", defer_build=True, populate_by_name=True)
+
+    limit: int
+    """Events the project may send per window."""
+    remaining: int
+    """Events left in the window, from the highest count any Event of this request saw."""
+    reset: float
+    """Seconds until the current window ends."""
+    window: float
+    """Window length in seconds."""
+
+
+def parse_events_rate_limit(headers: Mapping[str, str]) -> EventsRateLimit | None:
+    raw_limit = headers.get("x-ratelimit-events-limit")
+    raw_remaining = headers.get("x-ratelimit-events-remaining")
+    raw_reset = headers.get("x-ratelimit-events-reset")
+    raw_window = headers.get("x-ratelimit-events-window")
+    if raw_limit is None or raw_remaining is None or raw_reset is None or raw_window is None:
+        return None
+    try:
+        limit = int(raw_limit)
+        remaining = int(raw_remaining)
+        reset = float(raw_reset)
+        window = float(raw_window)
+    except ValueError:
+        return None
+    if limit < 0 or remaining < 0 or not math.isfinite(reset) or reset < 0 or not math.isfinite(window) or window < 0:
+        return None
+    return EventsRateLimit(limit=limit, remaining=remaining, reset=reset, window=window)
+
+
 class CheckedEvent(BaseModel):
     type: EventType | str
     status: EventStatus | str
@@ -193,6 +229,8 @@ class EventCheckResult(PolicyResultsMixin, BaseModel):
     """``None`` when nothing was checked: a reference, a failure, a skip or no selected Policy (see ``note``)."""
     policies: PolicyResults | None = None
     note: str | None = None
+    rate_limit: EventsRateLimit | None = None
+    """Per-second Event limiter state from response headers, or ``None`` when absent."""
 
 
 class EventResult(PolicyResultsMixin, BaseModel):
@@ -217,6 +255,8 @@ class EventsCheckResult(BaseModel):
     agents: list[EventResult] = []
     reasoning: list[EventResult] = []
     resets: list[EventResult] = []
+    rate_limit: EventsRateLimit | None = None
+    """Per-second Event limiter state from response headers, or ``None`` when absent."""
 
     _submitted_types: list[EventType] = pydantic.PrivateAttr(default_factory=list[EventType])
 

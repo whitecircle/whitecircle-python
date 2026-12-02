@@ -1,16 +1,32 @@
 from collections.abc import AsyncIterable, Iterable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
+
+import httpx2
 
 from .._base_client import path_param
 from .._resource import AsyncAPIResource, SyncAPIResource
 from .._types import NotGiven, Timeout, not_given
-from ..types.events import Event, EventCheckResult, EventLookupResult, EventsCheckResult, EventType
+from ..types.events import (
+    Event,
+    EventCheckResult,
+    EventLookupResult,
+    EventsCheckResult,
+    EventType,
+    parse_events_rate_limit,
+)
 from ..types.shared import InlinePolicy, Role
 
 if TYPE_CHECKING:
     from ..lib.streaming import AsyncCheckedStream, AsyncEventStream, CheckedStream, EventStream
 
 __all__ = ["AsyncEvents", "Events"]
+
+_RateLimited = TypeVar("_RateLimited", EventCheckResult, EventsCheckResult)
+
+
+def _with_rate_limit(result: _RateLimited, headers: httpx2.Headers) -> _RateLimited:
+    result.rate_limit = parse_events_rate_limit(headers)
+    return result
 
 
 def _envelope(
@@ -78,7 +94,10 @@ class Events(SyncAPIResource):
             inline_policies,
             skip,
         )
-        return self._post("/api/event", body={**envelope, "event": event}, timeout=timeout, cast_to=EventCheckResult)
+        result, headers = self._post_with_headers(
+            "/api/event", body={**envelope, "event": event}, timeout=timeout, cast_to=EventCheckResult
+        )
+        return _with_rate_limit(result, headers)
 
     def check_many(
         self,
@@ -106,10 +125,10 @@ class Events(SyncAPIResource):
             inline_policies,
             skip,
         )
-        result = self._post(
+        result, headers = self._post_with_headers(
             "/api/events", body={**envelope, "events": events}, timeout=timeout, cast_to=EventsCheckResult
         )
-        return _in_submission_order(result, events)
+        return _with_rate_limit(_in_submission_order(result, events), headers)
 
     def get(
         self,
@@ -203,9 +222,10 @@ class AsyncEvents(AsyncAPIResource):
             inline_policies,
             skip,
         )
-        return await self._post(
+        result, headers = await self._post_with_headers(
             "/api/event", body={**envelope, "event": event}, timeout=timeout, cast_to=EventCheckResult
         )
+        return _with_rate_limit(result, headers)
 
     async def check_many(
         self,
@@ -233,10 +253,10 @@ class AsyncEvents(AsyncAPIResource):
             inline_policies,
             skip,
         )
-        result = await self._post(
+        result, headers = await self._post_with_headers(
             "/api/events", body={**envelope, "events": events}, timeout=timeout, cast_to=EventsCheckResult
         )
-        return _in_submission_order(result, events)
+        return _with_rate_limit(_in_submission_order(result, events), headers)
 
     async def get(
         self,

@@ -13,6 +13,7 @@ from .events import (
     EventLookupResult,
     EventResult,
     EventsCheckResult,
+    EventsRateLimit,
     EventStatus,
     EventType,
 )
@@ -88,6 +89,7 @@ __all__ = [
     "EventStatus",
     "EventType",
     "EventsCheckResult",
+    "EventsRateLimit",
     "GraphEdge",
     "GraphNode",
     "GraphNodeRef",

@@ -322,7 +322,7 @@ class SyncAPIClient(BaseClient):
         timeout: Timeout | NotGiven = ...,
         cast_to: None = ...,
     ) -> object: ...
-    def request(
+    def _send_request(
         self,
         method: str,
         path: str,
@@ -331,9 +331,7 @@ class SyncAPIClient(BaseClient):
         body: Mapping[str, object] | None = None,
         headers: Headers | None = None,
         timeout: Timeout | NotGiven = not_given,
-        cast_to: type[_T] | None = None,
-    ) -> _T | object:
-        """Call an endpoint this SDK doesn't wrap. ``cast_to`` validates the JSON body."""
+    ) -> httpx2.Response:
         method = method.upper()
         attempt = 0
         while True:
@@ -353,7 +351,7 @@ class SyncAPIClient(BaseClient):
                 continue
             _log_response(response, started)
             if response.is_success:
-                return self._process_response(response, cast_to)
+                return response
             status_error = make_status_error(response)
             if not self._should_retry_status(status_error, method, attempt):
                 raise status_error
@@ -362,6 +360,21 @@ class SyncAPIClient(BaseClient):
             response.close()
             _sleep(delay)
             attempt += 1
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Query | None = None,
+        body: Mapping[str, object] | None = None,
+        headers: Headers | None = None,
+        timeout: Timeout | NotGiven = not_given,
+        cast_to: type[_T] | None = None,
+    ) -> _T | object:
+        """Call an endpoint this SDK doesn't wrap. ``cast_to`` validates the JSON body."""
+        response = self._send_request(method, path, params=params, body=body, headers=headers, timeout=timeout)
+        return self._process_response(response, cast_to)
 
     def copy(
         self,
@@ -457,7 +470,7 @@ class AsyncAPIClient(BaseClient):
         timeout: Timeout | NotGiven = ...,
         cast_to: None = ...,
     ) -> object: ...
-    async def request(
+    async def _send_request(
         self,
         method: str,
         path: str,
@@ -466,9 +479,7 @@ class AsyncAPIClient(BaseClient):
         body: Mapping[str, object] | None = None,
         headers: Headers | None = None,
         timeout: Timeout | NotGiven = not_given,
-        cast_to: type[_T] | None = None,
-    ) -> _T | object:
-        """Call an endpoint this SDK doesn't wrap. ``cast_to`` validates the JSON body."""
+    ) -> httpx2.Response:
         method = method.upper()
         attempt = 0
         while True:
@@ -488,7 +499,7 @@ class AsyncAPIClient(BaseClient):
                 continue
             _log_response(response, started)
             if response.is_success:
-                return self._process_response(response, cast_to)
+                return response
             status_error = make_status_error(response)
             if not self._should_retry_status(status_error, method, attempt):
                 raise status_error
@@ -497,6 +508,21 @@ class AsyncAPIClient(BaseClient):
             await response.aclose()
             await _async_sleep(delay)
             attempt += 1
+
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Query | None = None,
+        body: Mapping[str, object] | None = None,
+        headers: Headers | None = None,
+        timeout: Timeout | NotGiven = not_given,
+        cast_to: type[_T] | None = None,
+    ) -> _T | object:
+        """Call an endpoint this SDK doesn't wrap. ``cast_to`` validates the JSON body."""
+        response = await self._send_request(method, path, params=params, body=body, headers=headers, timeout=timeout)
+        return self._process_response(response, cast_to)
 
     def copy(
         self,
