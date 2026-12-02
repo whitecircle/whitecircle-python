@@ -18,6 +18,12 @@ Event.tool_result("send_email", {"status": "sent"}, call_id="call_1")
 
 `function` Events work the same way: `Event(type="function", name="...", arguments={...})`.
 
+Default Policy selectors cover only `message` and `artifact` Events, so tool, function, agent and reasoning Events are
+skipped until a Policy selects their type and field. `tool/arguments` defaults to the user side (`role_list=[]` or
+`["user"]` judges it as is); pass `role="assistant"` on `Event.tool_call(...)` so an assistant-only Policy judges your
+agent's own tool calls (recommended for agents that log their own tool calls). See
+[Judge tool calls](managing-policies.md#judge-tool-calls).
+
 ## Pair a call with its result
 
 Send the same `call_id` on both, or set the result's `parent_event_id` to the call's `event_id`:
@@ -73,6 +79,7 @@ from datetime import UTC, datetime
 from whitecircle import Event, WhiteCircle
 
 client = WhiteCircle()
+run = "run_pr_1234"
 started = datetime.now(UTC)
 output = run_search()
 client.events.check(

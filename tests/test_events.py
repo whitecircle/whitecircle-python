@@ -1,3 +1,4 @@
+import inspect
 from datetime import UTC, datetime
 from typing import Any
 
@@ -5,7 +6,18 @@ import httpx2
 import pytest
 from pydantic import ValidationError
 
-from whitecircle import ArtifactContent, AsyncWhiteCircle, Event, EventLink, InlinePolicy, Rule, WhiteCircle
+from whitecircle import (
+    ArtifactContent,
+    AsyncWhiteCircle,
+    Event,
+    EventLink,
+    InlinePolicy,
+    InternalServerError,
+    RateLimitError,
+    Rule,
+    WhiteCircle,
+)
+from whitecircle.types import EventCheckResult, EventsRateLimit
 
 from .conftest import API_KEY, Call, MockAPI
 
@@ -153,7 +165,22 @@ async def test_events_require_an_environment(method: str, args: tuple[Any, ...],
     async with httpx2.AsyncClient(transport=transport) as async_http_client:
         events = AsyncWhiteCircle(api_key=API_KEY, http_client=async_http_client).events
         with pytest.raises(ValueError, match="environment_id"):
-            await getattr(events, method)(*args, **kwargs)
+            result = getattr(events, method)(*args, **kwargs)
+            if inspect.isawaitable(result):
+                await result
+
+
+def test_shadow_only_result_is_not_checked() -> None:
+    result = EventCheckResult.model_validate(
+        {
+            "flagged": False,
+            "policies": {"pol_shadow": {"flagged": True, "name": "Shadow", "shadow": True}},
+            "event": {"type": "message", "status": "completed", "event_id": "evt_1"},
+            "run_id": "run_1",
+        }
+    )
+    assert result.checked is False
+    assert result.flagged_policies == {}
 
 
 def test_constructors_set_one_content_field() -> None:
@@ -232,7 +259,118 @@ def test_event_rejects_a_wrong_content_field(fields: dict[str, Any]) -> None:
         Event.model_validate(fields)
 
 
+def test_event_reference_rejects_reset() -> None:
+    with pytest.raises(ValueError, match="reset"):
+        Event.reference("reset", "evt_1")  # pyright: ignore[reportArgumentType]
+
+
 def test_event_helper_types_are_exported() -> None:
     from whitecircle import types
 
     assert {"AgentField", "EventFields"} <= set(types.__all__)
+
+
+def test_tool_and_agent_constructors_accept_role() -> None:
+    assert Event.tool_call("lookup", {"id": 1}, role="assistant").model_dump(exclude_unset=True) == {
+        "type": "tool",
+        "name": "lookup",
+        "arguments": {"id": 1},
+        "role": "assistant",
+    }
+    assert Event.tool_result("lookup", {"ok": True}, role="tool").model_dump(exclude_unset=True) == {
+        "type": "tool",
+        "name": "lookup",
+        "output": {"ok": True},
+        "role": "tool",
+    }
+    assert Event.tool_definition("lookup", {"type": "function"}, role="system").model_dump(exclude_unset=True) == {
+        "type": "tool",
+        "name": "lookup",
+        "definition": {"type": "function"},
+        "role": "system",
+    }
+    assert Event.agent("done", field="output", name="worker", role="assistant").model_dump(exclude_unset=True) == {
+        "type": "agent",
+        "output": "done",
+        "name": "worker",
+        "role": "assistant",
+    }
+
+
+RATE_LIMIT_HEADERS = {
+    "x-ratelimit-events-limit": "5",
+    "x-ratelimit-events-remaining": "3",
+    "x-ratelimit-events-reset": "1",
+    "x-ratelimit-events-window": "1",
+}
+
+
+async def test_check_and_check_many_parse_rate_limit_headers(call: Call, api: MockAPI) -> None:
+    api.json(200, CHECK_RESPONSE, headers={k.title(): v for k, v in RATE_LIMIT_HEADERS.items()})
+    single = await call("events", "check", Event.user("hi"))
+    assert single.rate_limit == EventsRateLimit(limit=5, remaining=3, reset=1.0, window=1.0)
+    with pytest.raises(ValidationError):
+        single.rate_limit.remaining = 0  # frozen model
+
+    api.json(
+        200,
+        {"flagged": False, "run_id": "run_1", "messages": [result("message", "evt_1")]},
+        headers={**RATE_LIMIT_HEADERS, "x-ratelimit-events-remaining": "0", "x-ratelimit-events-reset": "0.5"},
+    )
+    batch = await call("events", "check_many", [Event.user("hi", event_id="evt_1")])
+    assert batch.rate_limit == EventsRateLimit(limit=5, remaining=0, reset=0.5, window=1.0)
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"x-ratelimit-limit": "350", "x-ratelimit-remaining": "349", "x-ratelimit-reset": "1"},
+        {"x-ratelimit-events-limit": "5", "x-ratelimit-events-remaining": "3"},
+        {**RATE_LIMIT_HEADERS, "x-ratelimit-events-limit": "not-an-int"},
+        {**RATE_LIMIT_HEADERS, "x-ratelimit-events-reset": "nan"},
+        {**RATE_LIMIT_HEADERS, "x-ratelimit-events-remaining": "-1"},
+        {**RATE_LIMIT_HEADERS, "x-ratelimit-events-window": "0"},
+    ],
+)
+async def test_rate_limit_is_none_when_headers_absent_or_invalid(
+    call: Call, api: MockAPI, headers: dict[str, str]
+) -> None:
+    api.json(200, CHECK_RESPONSE, headers=headers)
+    checked = await call("events", "check", Event.user("hi"))
+    assert checked.rate_limit is None
+
+
+async def test_api_status_error_exposes_rate_limit_headers(call: Call, api: MockAPI) -> None:
+    api.json(
+        429,
+        {"error": "Monthly request quota exceeded"},
+        headers={**RATE_LIMIT_HEADERS, "x-ratelimit-events-remaining": "0"},
+    )
+    with pytest.raises(RateLimitError) as caught_429:
+        await call("events", "check_many", [Event.user("hi")], skip=True)
+    assert caught_429.value.rate_limit == EventsRateLimit(limit=5, remaining=0, reset=1.0, window=1.0)
+
+    api.json(500, {"error": "boom"})
+    with pytest.raises(InternalServerError) as caught_500:
+        await call("events", "check", Event.user("hi"))
+    assert caught_500.value.rate_limit is None
+
+
+async def test_check_many_skip_retries_429_with_retry_after_and_attaches_rate_limit(
+    call: Call, api: MockAPI, sleeps: list[float]
+) -> None:
+    api.json(
+        429,
+        {"error": "Rate limit exceeded"},
+        headers={**RATE_LIMIT_HEADERS, "x-ratelimit-events-remaining": "0", "retry-after": "2"},
+    )
+    api.json(
+        200,
+        {"flagged": False, "run_id": "run_1", "messages": [result("message", "evt_1")]},
+        headers={**RATE_LIMIT_HEADERS, "x-ratelimit-events-remaining": "4"},
+    )
+    batch = await call("events", "check_many", [Event.user("hi", event_id="evt_1")], skip=True)
+    assert len(api.requests) == 2
+    assert sleeps == [2.0]
+    assert batch.rate_limit == EventsRateLimit(limit=5, remaining=4, reset=1.0, window=1.0)

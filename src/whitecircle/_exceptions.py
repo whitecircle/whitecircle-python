@@ -1,8 +1,11 @@
 import json
 from copy import copy
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import httpx2
+
+if TYPE_CHECKING:
+    from .types.events import EventsRateLimit
 
 __all__ = [
     "APIConnectionError",
@@ -103,6 +106,13 @@ class APIStatusError(APIError):
 
     def __str__(self) -> str:
         return f"{self.status_code}: {self.message}"
+
+    @property
+    def rate_limit(self) -> "EventsRateLimit | None":
+        """Per-second Event limiter state from ``x-ratelimit-events-*`` headers, or ``None`` when absent."""
+        from .types.events import _parse_events_rate_limit
+
+        return _parse_events_rate_limit(self.response.headers)
 
 
 class BadRequestError(APIStatusError):

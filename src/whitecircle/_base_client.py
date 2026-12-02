@@ -1,5 +1,6 @@
 import asyncio
 import functools
+import math
 import os
 import random
 import time
@@ -109,6 +110,17 @@ def _resolve_base_url(api_key: str, region: str | None, base_url: str | httpx2.U
     return url
 
 
+def _retry_after_seconds(headers: httpx2.Headers) -> float | None:
+    raw = headers.get("retry-after")
+    if raw is None:
+        return None
+    try:
+        seconds = float(raw.strip())
+    except ValueError:
+        return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
+
+
 @functools.cache
 def _adapter(cast_to: Any) -> TypeAdapter[Any]:
     return TypeAdapter(cast_to)
@@ -206,6 +218,10 @@ class BaseClient:
         return data if cast_to is None else _adapter(cast_to).validate_python(data)
 
     def _retry_delay(self, attempt: int, error: APIStatusError | None = None) -> float:
+        if isinstance(error, RateLimitError):
+            retry_after = _retry_after_seconds(error.response.headers)
+            if retry_after is not None:
+                return min(max(retry_after, MIN_RATE_LIMIT_RETRY_DELAY), MAX_RETRY_DELAY)
         delay = min(INITIAL_RETRY_DELAY * 2.0 ** min(attempt, 1000), MAX_RETRY_DELAY) * (1 - 0.25 * random.random())
         return max(delay, MIN_RATE_LIMIT_RETRY_DELAY) if isinstance(error, RateLimitError) else delay
 
@@ -298,6 +314,45 @@ class SyncAPIClient(BaseClient):
         self._owns_client = http_client is None
         self._client = http_client or httpx2.Client(limits=DEFAULT_CONNECTION_LIMITS, follow_redirects=False)
 
+    def _send_request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Query | None = None,
+        body: Mapping[str, object] | None = None,
+        headers: Headers | None = None,
+        timeout: Timeout | NotGiven = not_given,
+    ) -> httpx2.Response:
+        method = method.upper()
+        attempt = 0
+        while True:
+            request = self._build_request(
+                self._client, method, path, params=params, body=body, headers=headers, timeout=timeout
+            )
+            started = time.monotonic()
+            try:
+                response = self._client.send(request)
+            except httpx2.TransportError as error:
+                if not self._should_retry_error(error, method, attempt):
+                    raise self._connection_error(error, request) from error
+                delay = self._retry_delay(attempt)
+                self._log_retry(request, attempt, delay, type(error).__name__)
+                _sleep(delay)
+                attempt += 1
+                continue
+            _log_response(response, started)
+            if response.is_success:
+                return response
+            status_error = make_status_error(response)
+            if not self._should_retry_status(status_error, method, attempt):
+                raise status_error
+            delay = self._retry_delay(attempt, status_error)
+            self._log_retry(request, attempt, delay, f"HTTP {response.status_code}")
+            response.close()
+            _sleep(delay)
+            attempt += 1
+
     @overload
     def request(
         self,
@@ -334,34 +389,8 @@ class SyncAPIClient(BaseClient):
         cast_to: type[_T] | None = None,
     ) -> _T | object:
         """Call an endpoint this SDK doesn't wrap. ``cast_to`` validates the JSON body."""
-        method = method.upper()
-        attempt = 0
-        while True:
-            request = self._build_request(
-                self._client, method, path, params=params, body=body, headers=headers, timeout=timeout
-            )
-            started = time.monotonic()
-            try:
-                response = self._client.send(request)
-            except httpx2.TransportError as error:
-                if not self._should_retry_error(error, method, attempt):
-                    raise self._connection_error(error, request) from error
-                delay = self._retry_delay(attempt)
-                self._log_retry(request, attempt, delay, type(error).__name__)
-                _sleep(delay)
-                attempt += 1
-                continue
-            _log_response(response, started)
-            if response.is_success:
-                return self._process_response(response, cast_to)
-            status_error = make_status_error(response)
-            if not self._should_retry_status(status_error, method, attempt):
-                raise status_error
-            delay = self._retry_delay(attempt, status_error)
-            self._log_retry(request, attempt, delay, f"HTTP {response.status_code}")
-            response.close()
-            _sleep(delay)
-            attempt += 1
+        response = self._send_request(method, path, params=params, body=body, headers=headers, timeout=timeout)
+        return self._process_response(response, cast_to)
 
     def copy(
         self,
@@ -433,6 +462,45 @@ class AsyncAPIClient(BaseClient):
         self._owns_client = http_client is None
         self._client = http_client or httpx2.AsyncClient(limits=DEFAULT_CONNECTION_LIMITS, follow_redirects=False)
 
+    async def _send_request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Query | None = None,
+        body: Mapping[str, object] | None = None,
+        headers: Headers | None = None,
+        timeout: Timeout | NotGiven = not_given,
+    ) -> httpx2.Response:
+        method = method.upper()
+        attempt = 0
+        while True:
+            request = self._build_request(
+                self._client, method, path, params=params, body=body, headers=headers, timeout=timeout
+            )
+            started = time.monotonic()
+            try:
+                response = await self._client.send(request)
+            except httpx2.TransportError as error:
+                if not self._should_retry_error(error, method, attempt):
+                    raise self._connection_error(error, request) from error
+                delay = self._retry_delay(attempt)
+                self._log_retry(request, attempt, delay, type(error).__name__)
+                await _async_sleep(delay)
+                attempt += 1
+                continue
+            _log_response(response, started)
+            if response.is_success:
+                return response
+            status_error = make_status_error(response)
+            if not self._should_retry_status(status_error, method, attempt):
+                raise status_error
+            delay = self._retry_delay(attempt, status_error)
+            self._log_retry(request, attempt, delay, f"HTTP {response.status_code}")
+            await response.aclose()
+            await _async_sleep(delay)
+            attempt += 1
+
     @overload
     async def request(
         self,
@@ -469,34 +537,8 @@ class AsyncAPIClient(BaseClient):
         cast_to: type[_T] | None = None,
     ) -> _T | object:
         """Call an endpoint this SDK doesn't wrap. ``cast_to`` validates the JSON body."""
-        method = method.upper()
-        attempt = 0
-        while True:
-            request = self._build_request(
-                self._client, method, path, params=params, body=body, headers=headers, timeout=timeout
-            )
-            started = time.monotonic()
-            try:
-                response = await self._client.send(request)
-            except httpx2.TransportError as error:
-                if not self._should_retry_error(error, method, attempt):
-                    raise self._connection_error(error, request) from error
-                delay = self._retry_delay(attempt)
-                self._log_retry(request, attempt, delay, type(error).__name__)
-                await _async_sleep(delay)
-                attempt += 1
-                continue
-            _log_response(response, started)
-            if response.is_success:
-                return self._process_response(response, cast_to)
-            status_error = make_status_error(response)
-            if not self._should_retry_status(status_error, method, attempt):
-                raise status_error
-            delay = self._retry_delay(attempt, status_error)
-            self._log_retry(request, attempt, delay, f"HTTP {response.status_code}")
-            await response.aclose()
-            await _async_sleep(delay)
-            attempt += 1
+        response = await self._send_request(method, path, params=params, body=body, headers=headers, timeout=timeout)
+        return self._process_response(response, cast_to)
 
     def copy(
         self,

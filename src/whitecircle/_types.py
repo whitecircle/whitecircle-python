@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Literal, Protocol, SupportsIndex, TypeVar, ove
 import httpx2
 
 __all__ = [
-    "Body",
     "Headers",
     "NotGiven",
     "Omit",
@@ -54,7 +53,6 @@ null = _Null()
 Timeout = float | httpx2.Timeout | None
 Headers = Mapping[str, str | Omit]
 Query = Mapping[str, object]
-Body = object
 
 _T_co = TypeVar("_T_co", covariant=True)
 

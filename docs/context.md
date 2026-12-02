@@ -29,6 +29,7 @@ with the `system` role. In a `check_many()` batch, list order is context order.
 from whitecircle import Event, WhiteCircle
 
 client = WhiteCircle()
+session = "conversation_456"
 client.events.check(Event.reset(), external_session_id=session)
 client.events.check(Event.reset("The user disputes a charge on order 4815."), external_session_id=session)
 ```
@@ -44,9 +45,12 @@ replaces anything stored before:
 
 ```python
 from whitecircle import Event, WhiteCircle
+from whitecircle.types import Role
 
 client = WhiteCircle()
-events = [Event.reset()] + [Event.message(m.text, role=m.role) for m in previous_messages]
+session = "conversation_456"
+previous_messages: list[tuple[Role, str]] = [("user", "Hi"), ("assistant", "Hello!")]
+events = [Event.reset()] + [Event.message(text, role=role) for role, text in previous_messages]
 for start in range(0, len(events), 50):
     client.events.check_many(events[start : start + 50], external_session_id=session, skip=True)
 ```

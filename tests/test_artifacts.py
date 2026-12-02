@@ -24,6 +24,8 @@ async def test_check_sends_content_and_context(call: Call, api: MockAPI) -> None
         ArtifactContent.from_bytes(b"\x89PNG", mime_type="image/png"),
         role="user",
         external_artifact_id="upload_1",
+        trace_id="trace_1",
+        span_id="span_1",
         metadata={"upload": {"source": "avatar"}},
     )
     assert (api.last.method, api.last.url.path) == ("POST", "/api/artifact")
@@ -32,6 +34,8 @@ async def test_check_sends_content_and_context(call: Call, api: MockAPI) -> None
         "environment_id": "env_test",
         "external_artifact_id": "upload_1",
         "role": "user",
+        "trace_id": "trace_1",
+        "span_id": "span_1",
         "metadata": {"upload": {"source": "avatar"}},
     }
     assert checked.flagged

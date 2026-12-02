@@ -5,6 +5,49 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Removed `applies_to`, `content_type`, `AppliesTo` and `ContentType` from `policies` and `metrics` (`create()`,
+  `update()`, `list()`), the `Policy` model and type exports. Target Policies with `event_selector_list` and
+  `role_list` instead:
+  - `applies_to="output"` -> `role_list=["assistant"]`; `applies_to="input"` -> `role_list=["user"]`;
+    `applies_to="any"` -> `role_list=[]`. Note that `tool/arguments` defaults to the user side: `role_list=[]` or
+    `["user"]` judges tool-call arguments as is, or pass `role="assistant"` on `Event.tool_call(...)` so an
+    assistant-only Policy judges the agent's own tool calls.
+  - `content_type="artifact"` -> `event_selector_list=[EventSelector(type="artifact")]`; `content_type="session"` ->
+    `event_selector_list=[EventSelector(type="message", field="content"), EventSelector(type="message", field="delta")]`;
+    `content_type="any"` -> both (the server default when `event_selector_list` is omitted).
+  - `list(applies_to=...)` / `list(content_type=...)` -> filter `list()` on `role_list` / `event_selector_list`.
+- Removed `"reset"` from `SelectorType` (the API rejects `"reset"` selectors).
+- `EventSelector` now validates `type` and `field` at construction: non-`artifact` selectors require `field` to be one
+  of that type's allowed fields, and `artifact` selectors reject `field` (use `kind` instead), raising
+  `ValidationError` (a `ValueError`).
+- `policies.create()` and `metrics.create()` now require a non-empty `rules` sequence (omitting `rules` raises
+  `TypeError`; passing `[]` raises `ValueError`).
+- `Event.reference()` now rejects `"reset"` (statically via `SelectorType` and at runtime with `ValueError`).
+- `Field.is_in()` and `Field.not_in()` now reject bare `str`, `bytes` and `bytearray` values (statically and with
+  `TypeError`) instead of iterating characters.
+
+### Added
+
+- `Event.tool_call()`, `tool_result()`, `tool_definition()`, and `agent()` now accept optional `role=` to override
+  Policy direction (for example `Event.tool_call(..., role="assistant")` so an assistant-only Policy judges an agent's
+  own tool calls).
+- `artifacts.check()` now accepts optional `trace_id` and `span_id`.
+- `EventsRateLimit` (`limit`, `remaining`, `reset`, `window`) on `EventCheckResult.rate_limit`,
+  `EventsCheckResult.rate_limit`, and `APIStatusError.rate_limit`, parsed from `x-ratelimit-events-*` response headers
+  (`None` when absent).
+- HTTP `429` retries now honor a numeric `Retry-After` header (clamped between `MIN_RATE_LIMIT_RETRY_DELAY` and
+  `MAX_RETRY_DELAY`), falling back to exponential backoff when absent or non-numeric.
+
+### Fixed
+
+- `Webhooks.parse()` no longer attaches the raw `pydantic.ValidationError` as `__cause__`, keeping webhook payload
+  content out of formatted tracebacks.
+- Streaming: `close()` now clears the socket so post-close calls raise `WhiteCircleError`; binary WebSocket frames
+  raise `StreamError("invalid_frame", ...)` instead of leaking `httpx2` exceptions; `connect()` honors the client read
+  timeout while waiting for `ready`.
+
 ## [0.1.0] - 2026-11-29
 
 0.1.0 is the first published release. It targets API version `2026-06-01` only and provides sync and async

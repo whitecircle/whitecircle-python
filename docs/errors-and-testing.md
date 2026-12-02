@@ -7,11 +7,11 @@ such as a missing `environment_id` or two user identifiers at once, raise `Value
 
 ```python
 import whitecircle
-from whitecircle import WhiteCircle
+from whitecircle import Event, WhiteCircle
 
 client = WhiteCircle()
 try:
-    result = client.events.check(event)
+    result = client.events.check(Event.user("hello"))
 except whitecircle.AuthenticationError:  # 401
     ...
 except whitecircle.PermissionDeniedError:  # 403: the key cannot use this endpoint, or the IP is not allowed
@@ -40,6 +40,8 @@ import whitecircle
 from whitecircle import Event, WhiteCircle
 
 client = WhiteCircle()
+FAIL_OPEN = False
+meta = {"app": "support-bot"}
 
 
 def is_allowed(text: str) -> bool:
@@ -63,8 +65,65 @@ quick = client.with_options(timeout=2.0, max_retries=0)
 
 A check is billed each time it reaches the server. The client therefore resends a POST only when it was never sent
 (connection errors before the request went out), or on `429` and `503`. GETs are also retried on `502`, `504` and
-transport errors. The backoff is exponential, at least 1 s after a `429`, and a monthly-quota `429` is not retried.
-`Retry-After` is not used, and redirects are not followed. The default timeout is 60 s, with 5 s to connect.
+transport errors. The backoff is exponential; a `429` honors a numeric `Retry-After` header (clamped to 1–8 s) or waits
+at least 1 s, and a monthly-quota `429` is not retried. Redirects are not followed. The default timeout is 60 s, with
+5 s to connect.
+
+## Rate limits
+
+Projects with a per-second Event limit enforce a fixed one-second window across all API keys:
+
+- **Counted:** once per Event sent to the API, including `skip=True` Events, and once per stream at start.
+  Reference-only Events are not counted.
+- **Where a rejection shows up:** on `events.check()` (with or without `skip`) and normal `events.check_many()`
+  batches, a rate-limited Event comes back inside HTTP `200` with `status == "failed"` and `"Rate limit exceeded"` in
+  `note`. Only a `skip=True` batch on `events.check_many()` fails the whole request with HTTP `429`
+  (`RateLimitError`, carrying `Retry-After`, which the client retries automatically).
+- **Inspecting the budget:** `result.rate_limit` on `EventCheckResult` and `EventsCheckResult` (and `error.rate_limit`
+  on `APIStatusError`) parses `x-ratelimit-events-{limit,remaining,reset,window}` into an `EventsRateLimit`, or `None`
+  when the project has no limit or no Event reached the limiter.
+
+Resending only failed Events or only the latest batch either checks them after Events they preceded or drops earlier
+conversation context; replay the whole conversation under a fresh `external_session_id` in batches no larger than
+`rate_limit.limit`, waiting `rate_limit.reset` between batches, and read verdicts only once no Event failed:
+
+```python
+import time
+
+from whitecircle import Event, WhiteCircle
+from whitecircle.types import EventResult
+
+client = WhiteCircle()
+conversation = [Event.user(f"turn {i}") for i in range(10)]
+
+
+def check_conversation(events: list[Event], session: str) -> list[EventResult]:
+    chunk_size = 50
+    for attempt in range(5):
+        current_session = session if attempt == 0 else f"{session}_retry_{attempt}"
+        results: list[EventResult] = []
+        reset = 1.0
+        for start in range(0, len(events), chunk_size):
+            if start > 0:
+                time.sleep(reset)
+            batch = client.events.check_many(events[start : start + chunk_size], external_session_id=current_session)
+            if batch.rate_limit is not None:
+                chunk_size = min(50, max(1, batch.rate_limit.limit))
+                reset = batch.rate_limit.reset
+            if any(item.status == "failed" and "rate limit" in (item.note or "").lower() for item in batch.results):
+                time.sleep(reset)
+                break
+            results.extend(batch.results)
+        else:
+            if all(item.status != "failed" for item in results):
+                return results
+            raise RuntimeError("One or more Events failed for a non-rate-limit reason")
+    raise RuntimeError("Conversation still rate-limited after retries")
+
+
+results = check_conversation(conversation, "conversation_456")
+print(any(item.flagged for item in results))
+```
 
 ## Async
 

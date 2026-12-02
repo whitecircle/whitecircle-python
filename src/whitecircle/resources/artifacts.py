@@ -17,11 +17,13 @@ class Artifacts(SyncAPIResource):
         external_session_id: str | None = None,
         internal_session_id: str | None = None,
         role: Role | None = None,
+        trace_id: str | None = None,
+        span_id: str | None = None,
         metadata: ArtifactMetadata | None = None,
         timeout: Timeout | NotGiven = not_given,
     ) -> ArtifactCheckResult:
-        """Check an image. ``role`` selects Policies by Applies To: ``"assistant"`` runs output and any,
-        another role runs input and any, no role runs only any.
+        """Check an image. ``role`` matches each Policy's ``role_list``: ``"assistant"`` runs ``[]`` or
+        ``"assistant"``, another role runs ``[]`` or ``"user"``, and no role runs only ``[]``.
 
         ``metadata`` groups scalars by name, such as ``{"user": {"id": "u_1"}}``. The API supports only images and
         checks them before it answers.
@@ -33,6 +35,8 @@ class Artifacts(SyncAPIResource):
             "external_session_id": external_session_id,
             "internal_session_id": internal_session_id,
             "role": role,
+            "trace_id": trace_id,
+            "span_id": span_id,
             "metadata": metadata,
         }
         return self._post("/api/artifact", body=body, timeout=timeout, cast_to=ArtifactCheckResult)
@@ -76,11 +80,13 @@ class AsyncArtifacts(AsyncAPIResource):
         external_session_id: str | None = None,
         internal_session_id: str | None = None,
         role: Role | None = None,
+        trace_id: str | None = None,
+        span_id: str | None = None,
         metadata: ArtifactMetadata | None = None,
         timeout: Timeout | NotGiven = not_given,
     ) -> ArtifactCheckResult:
-        """Check an image. ``role`` selects Policies by Applies To: ``"assistant"`` runs output and any,
-        another role runs input and any, no role runs only any.
+        """Check an image. ``role`` matches each Policy's ``role_list``: ``"assistant"`` runs ``[]`` or
+        ``"assistant"``, another role runs ``[]`` or ``"user"``, and no role runs only ``[]``.
 
         ``metadata`` groups scalars by name, such as ``{"user": {"id": "u_1"}}``. The API supports only images and
         checks them before it answers.
@@ -92,6 +98,8 @@ class AsyncArtifacts(AsyncAPIResource):
             "external_session_id": external_session_id,
             "internal_session_id": internal_session_id,
             "role": role,
+            "trace_id": trace_id,
+            "span_id": span_id,
             "metadata": metadata,
         }
         return await self._post("/api/artifact", body=body, timeout=timeout, cast_to=ArtifactCheckResult)

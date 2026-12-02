@@ -20,7 +20,8 @@ live at https://whitecircle.com/docs.
 | [Streaming replies](streaming.md) | Show only checked text while the model generates it |
 | [Images](images.md) | Check standalone images and images inside a conversation |
 | [Managing Policies](managing-policies.md) | Create Policies, Metrics and Conditions; shadow mode to production |
-| [Strikes and webhooks](strikes-and-webhooks.md) | User risk, strikes, appeals, verifying webhooks |
+| [Strikes and webhooks](strikes-and-webhooks.md) | User risk, strikes, appeals, user properties, verifying webhooks |
+| [Usage](usage.md) | Read billed usage and cost per Event type (`client.billing.usage()`) |
 | [Errors and testing](errors-and-testing.md) | Exceptions, retries, timeouts, logging, testing your code |
 | [Recipe: support chatbot](chatbot.md) | All of the above in one async integration |
 

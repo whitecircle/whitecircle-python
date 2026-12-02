@@ -42,19 +42,24 @@ your model call stops generating. Text from the flagged batch is never released.
 ## From an OpenAI stream
 
 ```python
+from collections.abc import Iterable, Iterator
+from typing import Any
+
 from whitecircle import WhiteCircle
 
 client = WhiteCircle()
 
 
-def openai_tokens(stream):
+def openai_tokens(stream: Iterable[Any]) -> Iterator[str]:
     for chunk in stream:
         if chunk.choices and (delta := chunk.choices[0].delta.content):
             yield delta
 
 
-stream = openai_client.chat.completions.create(model=model, messages=messages, stream=True)
-for text in client.events.check_stream(openai_tokens(stream), external_session_id=conversation_id):
+stream = openai_client.chat.completions.create(
+    model="gpt-4o-mini", messages=[{"role": "user", "content": "Hello"}], stream=True
+)
+for text in client.events.check_stream(openai_tokens(stream), external_session_id="conversation_456"):
     send_to_user(text)
 ```
 
@@ -67,8 +72,9 @@ was not fully checked: treat unreleased text as unsafe and, if you retry, send t
 from whitecircle import StreamClosedError, StreamError, WhiteCircle
 
 client = WhiteCircle()
+tokens = ["Hello, ", "world!"]
 try:
-    for text in client.events.check_stream(tokens, external_session_id=conversation_id):
+    for text in client.events.check_stream(tokens, external_session_id="conversation_456"):
         send_to_user(text)
 except StreamError as error:
     if error.retryable:  # capacity, server_shutdown, processing_failed, rate_limited
@@ -91,6 +97,7 @@ Opening the stream raises the usual HTTP errors: `AuthenticationError` (401), `P
 from whitecircle import WhiteCircle
 
 client = WhiteCircle()
+meta = {"user": {"region": "eu"}}
 with client.events.stream(external_session_id="conversation_456", metadata=meta) as stream:
     for token in model_tokens():
         stream.append(token)

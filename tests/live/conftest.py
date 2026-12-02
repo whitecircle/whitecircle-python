@@ -103,12 +103,17 @@ def metadata(tag: str, condition: Condition) -> dict[str, Any]:
     return {"sdk_live": tag, "user": {"id": f"{tag}-user"}}
 
 
+_IGNORED_EXTRA: dict[type[pydantic.BaseModel], frozenset[str]] = {
+    # The API still returns applies_to and content_type on Policy payloads, which the SDK intentionally omits.
+    Policy: frozenset({"applies_to", "content_type"}),
+}
+
+
 def assert_known_fields(value: object, path: str = "") -> None:
     """Fail on response fields the SDK model does not declare (extra="allow" would hide them) and naive datetimes."""
     if isinstance(value, pydantic.BaseModel):
-        assert not value.model_extra, (
-            f"undeclared fields at {path or type(value).__name__}: {sorted(value.model_extra)}"
-        )
+        extra = set(value.model_extra or ()) - _IGNORED_EXTRA.get(type(value), frozenset())
+        assert not extra, f"undeclared fields at {path or type(value).__name__}: {sorted(extra)}"
         for name in type(value).model_fields:
             assert_known_fields(getattr(value, name), f"{path}.{name}" if path else name)
     elif isinstance(value, datetime):

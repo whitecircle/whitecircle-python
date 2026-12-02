@@ -39,7 +39,7 @@ condition = client.conditions.create(
     name="EU pro users",
     conditions=(field("user.region") == "eu") & (field("user.plan") == "pro"),
     environment_ids=["env_prod"],
-    policy_ids=[policy.id],
+    policy_ids=["pol_123"],
     state="Active",
 )
 ```
@@ -66,6 +66,7 @@ Combine with `&`, not `and`: `and` raises `TypeError` instead of silently droppi
 from whitecircle import Event, WhiteCircle
 
 client = WhiteCircle()
+meta = {"app": "support-bot"}
 result = client.events.check(Event.user("My card number is 4111 1111 1111 1111", metadata=meta))
 
 for policy_result in (result.policies or {}).values():
@@ -91,8 +92,8 @@ A stream does not report "not checked": with no matching Condition every batch p
 2. The path matches exactly: `user.region` needs `{"user": {"region": ...}}`, not `{"user.region": ...}`. A
    missing field never matches, except with `.not_exists()`.
 3. The type matches: `field("user.age") >= 18` needs a number, not `"18"`.
-4. The Policy selects this Event type and field, and its Applies To fits the role (`output` Policies skip user
-   messages).
+4. The Policy selects this Event type and field, and its `role_list` is empty or includes the Event's role
+   (`["assistant"]` skips user messages and `tool/arguments` sent without `role="assistant"`).
 
 ## Inline Policies
 

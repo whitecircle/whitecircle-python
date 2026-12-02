@@ -41,6 +41,12 @@ def test_misuse_raises() -> None:
     with pytest.raises(TypeError):
         (field("a") == 1) | (field("b") == 2)  # | is unsupported  # pyright: ignore[reportOperatorIssue, reportUnusedExpression]
     with pytest.raises(TypeError):
+        (field("a") == 1) & True  # non-Expression operand  # pyright: ignore[reportOperatorIssue, reportUnusedExpression]
+    with pytest.raises(TypeError):
+        field("plan").is_in("pro")  # bare string must fail  # pyright: ignore[reportArgumentType]
+    with pytest.raises(TypeError):
+        field("plan").not_in(b"pro")  # bare bytes must fail  # pyright: ignore[reportArgumentType]
+    with pytest.raises(TypeError):
         hash(field("a"))
     with pytest.raises(ValueError):
         field("")

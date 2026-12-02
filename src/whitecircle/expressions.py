@@ -5,11 +5,20 @@ the public API has no "or".
 """
 
 from collections.abc import Iterable
+from collections.abc import Set as AbstractSet
 from typing import Any
+
+from ._types import SequenceNotStr
 
 __all__ = ["Comparison", "Expression", "Field", "Group", "field"]
 
 _NO_VALUE_OPERATORS = frozenset({"exists", "not_exists"})
+
+
+def _values(values: SequenceNotStr[object] | AbstractSet[object]) -> list[object]:
+    if isinstance(values, str | bytes | bytearray):
+        raise TypeError("Pass a collection of values, not a single string or bytes object.")
+    return list(values)
 
 
 class Expression:
@@ -20,6 +29,8 @@ class Expression:
         raise NotImplementedError
 
     def __and__(self, other: "Expression") -> "Group":
+        if not isinstance(other, Expression):  # runtime guard for untyped callers  # pyright: ignore[reportUnnecessaryIsInstance]
+            return NotImplemented
         return Group([*self._comparisons(), *other._comparisons()])
 
     def __bool__(self) -> bool:
@@ -86,11 +97,11 @@ class Field:
     def __le__(self, value: object) -> Comparison:
         return Comparison(self.path, "lte", value)
 
-    def is_in(self, values: Iterable[object]) -> Comparison:
-        return Comparison(self.path, "in", list(values))
+    def is_in(self, values: SequenceNotStr[object] | AbstractSet[object]) -> Comparison:
+        return Comparison(self.path, "in", _values(values))
 
-    def not_in(self, values: Iterable[object]) -> Comparison:
-        return Comparison(self.path, "not_in", list(values))
+    def not_in(self, values: SequenceNotStr[object] | AbstractSet[object]) -> Comparison:
+        return Comparison(self.path, "not_in", _values(values))
 
     def contains(self, value: object) -> Comparison:
         """Substring of a string, item of an array, or key of an object."""

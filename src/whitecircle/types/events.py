@@ -1,11 +1,14 @@
+import math
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Literal, Self, TypeAlias, TypedDict, Unpack, get_args
 
+import httpx2
 import pydantic
 
 from .._models import BaseModel
 from .artifacts import ArtifactContent
+from .policies import SelectorType
 from .shared import PolicyResults, PolicyResultsMixin, Role, _given
 
 __all__ = [
@@ -22,6 +25,7 @@ __all__ = [
     "EventStatus",
     "EventType",
     "EventsCheckResult",
+    "EventsRateLimit",
 ]
 
 EventType: TypeAlias = Literal["message", "artifact", "tool", "function", "agent", "reasoning", "reset"]
@@ -119,22 +123,32 @@ class Event(BaseModel):
         return cls.message(content, role="assistant", **fields)
 
     @classmethod
-    def tool_call(cls, name: str, arguments: Any, **fields: Unpack[EventFields]) -> Self:
+    def tool_call(cls, name: str, arguments: Any, *, role: Role | None = None, **fields: Unpack[EventFields]) -> Self:
         """Pair it with its result through the same ``call_id``."""
-        return cls(type="tool", name=name, arguments=arguments, **fields)
+        return cls(type="tool", name=name, arguments=arguments, **_given(role=role), **fields)
 
     @classmethod
-    def tool_result(cls, name: str, output: Any, **fields: Unpack[EventFields]) -> Self:
-        return cls(type="tool", name=name, output=output, **fields)
+    def tool_result(cls, name: str, output: Any, *, role: Role | None = None, **fields: Unpack[EventFields]) -> Self:
+        return cls(type="tool", name=name, output=output, **_given(role=role), **fields)
 
     @classmethod
-    def tool_definition(cls, name: str, definition: Any, **fields: Unpack[EventFields]) -> Self:
-        return cls(type="tool", name=name, definition=definition, **fields)
+    def tool_definition(
+        cls, name: str, definition: Any, *, role: Role | None = None, **fields: Unpack[EventFields]
+    ) -> Self:
+        return cls(type="tool", name=name, definition=definition, **_given(role=role), **fields)
 
     @classmethod
-    def agent(cls, value: Any, *, field: AgentField, name: str | None = None, **fields: Unpack[EventFields]) -> Self:
+    def agent(
+        cls,
+        value: Any,
+        *,
+        field: AgentField,
+        name: str | None = None,
+        role: Role | None = None,
+        **fields: Unpack[EventFields],
+    ) -> Self:
         """An agent's ``input`` (checked as user direction), ``instructions`` (system), ``output`` or ``state``."""
-        return cls(type="agent", **{field: value}, **_given(name=name), **fields)
+        return cls(type="agent", **{field: value}, **_given(name=name, role=role), **fields)
 
     @classmethod
     def image(
@@ -158,12 +172,49 @@ class Event(BaseModel):
         return cls(type="reset", **_given(content=summary), **fields)
 
     @classmethod
-    def reference(cls, type: EventType, event_id: str, *, run_id: str | None = None) -> Self:
+    def reference(cls, type: SelectorType, event_id: str, *, run_id: str | None = None) -> Self:
         """The latest stored Event with this ``event_id``, ``run_id`` and ``type``, used without a new check.
 
         An Event checked a moment ago may not be stored yet; the reference then comes back ``not_found``.
         """
+        if type == "reset":  # runtime guard for untyped callers  # pyright: ignore[reportUnnecessaryComparison]
+            raise ValueError("a reset Event cannot be a reference")
         return cls(type=type, event_id=event_id, **_given(run_id=run_id))
+
+
+class EventsRateLimit(BaseModel):
+    """Per-second Event limiter state from ``x-ratelimit-events-*`` response headers."""
+
+    model_config = pydantic.ConfigDict(frozen=True, extra="allow", defer_build=True, populate_by_name=True)
+
+    limit: int
+    """Events the project may send per window."""
+    remaining: int
+    """Events left in the window, from the highest count any Event of this request saw."""
+    reset: float
+    """Seconds until the current window ends."""
+    window: float
+    """Window length in seconds."""
+
+
+# Imported by resources/events.py and _exceptions.py.
+def _parse_events_rate_limit(headers: httpx2.Headers) -> EventsRateLimit | None:  # pyright: ignore[reportUnusedFunction]
+    raw_limit = headers.get("x-ratelimit-events-limit")
+    raw_remaining = headers.get("x-ratelimit-events-remaining")
+    raw_reset = headers.get("x-ratelimit-events-reset")
+    raw_window = headers.get("x-ratelimit-events-window")
+    if raw_limit is None or raw_remaining is None or raw_reset is None or raw_window is None:
+        return None
+    try:
+        limit = int(raw_limit)
+        remaining = int(raw_remaining)
+        reset = float(raw_reset)
+        window = float(raw_window)
+    except ValueError:
+        return None
+    if limit < 0 or remaining < 0 or not math.isfinite(reset) or reset < 0 or not math.isfinite(window) or window <= 0:
+        return None
+    return EventsRateLimit(limit=limit, remaining=remaining, reset=reset, window=window)
 
 
 class CheckedEvent(BaseModel):
@@ -180,6 +231,8 @@ class EventCheckResult(PolicyResultsMixin, BaseModel):
     """``None`` when nothing was checked: a reference, a failure, a skip or no selected Policy (see ``note``)."""
     policies: PolicyResults | None = None
     note: str | None = None
+    rate_limit: EventsRateLimit | None = None
+    """Per-second Event limiter state from response headers, or ``None`` when absent."""
 
 
 class EventResult(PolicyResultsMixin, BaseModel):
@@ -204,6 +257,8 @@ class EventsCheckResult(BaseModel):
     agents: list[EventResult] = []
     reasoning: list[EventResult] = []
     resets: list[EventResult] = []
+    rate_limit: EventsRateLimit | None = None
+    """Per-second Event limiter state from response headers, or ``None`` when absent."""
 
     _submitted_types: list[EventType] = pydantic.PrivateAttr(default_factory=list[EventType])
 
