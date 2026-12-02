@@ -47,9 +47,9 @@ class Strike(BaseModel):
 
 
 class UserRisk(BaseModel):
-    total_strike_points: int
+    total_strike_points: int = 0
     """All active strikes. The action threshold counts only the highest strike per session, so it can be lower."""
-    strikes: list[Strike]
+    strikes: list[Strike] = []
     """Active strikes only."""
     action: str | None = None
     """Title of the effective action as configured for the team (``"Suspend"``), or ``None``."""

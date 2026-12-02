@@ -74,6 +74,11 @@ async def test_appeals(call: Call, api: MockAPI) -> None:
     assert appeal.current_level == "high"
 
 
+def test_user_risk_defaults_when_optional_fields_omitted() -> None:
+    risk = UserRisk.model_validate({})
+    assert (risk.total_strike_points, risk.strikes, risk.action, risk.action_expires_at) == (0, [], None, None)
+
+
 async def test_responses_parse_when_the_server_omits_nulls(call: Call, api: MockAPI) -> None:
     strike = {key: value for key, value in STRIKE.items() if value is not None}
     del strike["external_session_id"]

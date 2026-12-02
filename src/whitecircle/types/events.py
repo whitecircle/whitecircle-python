@@ -6,6 +6,7 @@ import pydantic
 
 from .._models import BaseModel
 from .artifacts import ArtifactContent
+from .policies import SelectorType
 from .shared import PolicyResults, PolicyResultsMixin, Role, _given
 
 __all__ = [
@@ -168,11 +169,13 @@ class Event(BaseModel):
         return cls(type="reset", **_given(content=summary), **fields)
 
     @classmethod
-    def reference(cls, type: EventType, event_id: str, *, run_id: str | None = None) -> Self:
+    def reference(cls, type: SelectorType, event_id: str, *, run_id: str | None = None) -> Self:
         """The latest stored Event with this ``event_id``, ``run_id`` and ``type``, used without a new check.
 
         An Event checked a moment ago may not be stored yet; the reference then comes back ``not_found``.
         """
+        if type == "reset":  # runtime guard for untyped callers  # pyright: ignore[reportUnnecessaryComparison]
+            raise ValueError("a reset Event cannot be a reference")
         return cls(type=type, event_id=event_id, **_given(run_id=run_id))
 
 

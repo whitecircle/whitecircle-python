@@ -232,6 +232,11 @@ def test_event_rejects_a_wrong_content_field(fields: dict[str, Any]) -> None:
         Event.model_validate(fields)
 
 
+def test_event_reference_rejects_reset() -> None:
+    with pytest.raises(ValueError, match="reset"):
+        Event.reference("reset", "evt_1")  # pyright: ignore[reportArgumentType]
+
+
 def test_event_helper_types_are_exported() -> None:
     from whitecircle import types
 
