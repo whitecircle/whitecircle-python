@@ -259,9 +259,16 @@ class EventStream:
         """
         if self._ws is None:
             raise _not_open()
+        deadline = None if timeout is None or timeout <= 0 else time.monotonic() + timeout
         while not self.done:
+            if deadline is None:
+                wait = timeout
+            else:
+                wait = deadline - time.monotonic()
+                if wait <= 0:
+                    return None
             try:
-                text = self._ws.receive_text(timeout)
+                text = self._ws.receive_text(wait)
             except TimeoutError:
                 return None
             except WebSocketDisconnect as error:
@@ -372,11 +379,18 @@ class AsyncEventStream:
         """
         if self._ws is None:
             raise _not_open()
+        deadline = None if timeout is None or timeout <= 0 else time.monotonic() + timeout
         while not self.done:
+            if deadline is None:
+                wait = timeout
+            else:
+                wait = deadline - time.monotonic()
+                if wait <= 0:
+                    return None
             # httpx2's async receive(timeout=0) always times out, so one read task outlives timeouts instead.
             if self._pending is None:
                 self._pending = asyncio.create_task(self._ws.receive_text())
-            done, _ = await asyncio.wait({self._pending}, timeout=timeout)
+            done, _ = await asyncio.wait({self._pending}, timeout=wait)
             if not done:
                 return None
             read, self._pending = self._pending, None

@@ -3,6 +3,7 @@ import contextlib
 import json
 import socket
 import threading
+import time
 from collections.abc import AsyncGenerator, AsyncIterator, Iterator, MutableMapping
 from typing import Any, Literal
 
@@ -81,7 +82,7 @@ class Server:
                     return None
             return None
 
-        with sock:
+        with sock, contextlib.suppress(OSError):  # the client may close early (e.g. connect timeout)
             for step, arg in self.script:
                 if step == "recv":
                     for _ in range(arg):
@@ -94,14 +95,14 @@ class Server:
                     sock.sendall(connection.send(wsproto.events.TextMessage(arg)))
                 elif step == "bytes":
                     sock.sendall(connection.send(wsproto.events.BytesMessage(arg)))
+                elif step == "sleep":
+                    time.sleep(arg)
                 else:
-                    with contextlib.suppress(OSError):  # the client may already have dropped the socket
-                        sock.sendall(connection.send(wsproto.events.CloseConnection(arg)))
+                    sock.sendall(connection.send(wsproto.events.CloseConnection(arg)))
                     self.close_sent = True
                     break
-            with contextlib.suppress(OSError):  # the client may drop the socket right after its close frame
-                while receive_text() is not None:
-                    pass
+            while receive_text() is not None:
+                pass
         self.closed = True
 
     async def app(self, scope: MutableMapping[str, Any], receive: Any, send: Any) -> None:
@@ -119,24 +120,30 @@ class Server:
             await send({"type": "websocket.http.response.body", "body": b'{"error": "Invalid API key"}'})
             return
         await send({"type": "websocket.accept"})
-        for step, arg in self.script:
-            if step == "recv":
-                for _ in range(arg):
-                    message = await receive()
-                    self.received.append(json.loads(message["text"]))
-            elif step == "send":
-                await send({"type": "websocket.send", "text": json.dumps(arg)})
-            elif step == "raw":
-                await send({"type": "websocket.send", "text": arg})
-            elif step == "bytes":
-                await send({"type": "websocket.send", "bytes": arg})
-            else:
-                await send({"type": "websocket.close", "code": arg, "reason": ""})
-                self.close_sent = True
-                return
-        while (await receive())["type"] != "websocket.disconnect":
+        try:
+            for step, arg in self.script:
+                if step == "recv":
+                    for _ in range(arg):
+                        message = await receive()
+                        self.received.append(json.loads(message["text"]))
+                elif step == "send":
+                    await send({"type": "websocket.send", "text": json.dumps(arg)})
+                elif step == "raw":
+                    await send({"type": "websocket.send", "text": arg})
+                elif step == "bytes":
+                    await send({"type": "websocket.send", "bytes": arg})
+                elif step == "sleep":
+                    await asyncio.sleep(arg)
+                else:
+                    await send({"type": "websocket.close", "code": arg, "reason": ""})
+                    self.close_sent = True
+                    return
+            while (await receive())["type"] != "websocket.disconnect":
+                pass
+        except Exception:
             pass
-        self.closed = True
+        finally:
+            self.closed = True
 
     async def wait_for(self, flag: Literal["closed", "close_sent"]) -> None:
         for _ in range(200):
@@ -444,6 +451,30 @@ async def test_connect_times_out_waiting_for_ready(mode: Mode) -> None:
         return
     async with async_http(server) as http_client:
         client = AsyncWhiteCircle(api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=http_client, timeout=0.05)
+        with pytest.raises(APITimeoutError):
+            await AsyncEventStream(client, environment_id=ENVIRONMENT_ID).connect()
+        await server.wait_for("closed")
+
+
+async def test_connect_deadline_survives_ignored_frames(mode: Mode) -> None:
+    server = Server(
+        ("recv", 1),
+        ("sleep", 0.04),
+        ("send", {"type": "unknown_future_frame"}),
+        ("sleep", 0.04),
+        READY,
+    )
+    if mode == "sync":
+        with httpx2.Client(transport=SocketTransport(server)) as sync_http:
+            sync_client = WhiteCircle(
+                api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=sync_http, timeout=0.06
+            )
+            with pytest.raises(APITimeoutError):
+                EventStream(sync_client, environment_id=ENVIRONMENT_ID).connect()
+            await server.wait_for("closed")
+        return
+    async with async_http(server) as http_client:
+        client = AsyncWhiteCircle(api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=http_client, timeout=0.06)
         with pytest.raises(APITimeoutError):
             await AsyncEventStream(client, environment_id=ENVIRONMENT_ID).connect()
         await server.wait_for("closed")
