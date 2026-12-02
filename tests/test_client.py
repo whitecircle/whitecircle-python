@@ -219,6 +219,37 @@ def test_rate_limit_waits_at_least_one_second(client: WhiteCircle, api: MockAPI,
     assert sleeps == [1.0]
 
 
+@pytest.mark.parametrize(("header", "expected"), [("0", 1.0), ("0.2", 1.0), ("1", 1.0), ("3.5", 3.5), ("30", 8.0)])
+def test_rate_limit_honors_and_clamps_retry_after(
+    client: WhiteCircle, api: MockAPI, sleeps: list[float], header: str, expected: float
+) -> None:
+    api.json(429, {"error": "Rate limit exceeded"}, headers={"Retry-After": header})
+    api.json(200, {})
+    client.request("POST", "/api/event", body={})
+    assert sleeps == [expected]
+
+
+@pytest.mark.parametrize("header", ["Wed, 21 Oct 2026 07:28:00 GMT", "soon", "-2", "nan", "inf"])
+def test_non_numeric_retry_after_falls_back_to_backoff(api: MockAPI, sleeps: list[float], header: str) -> None:
+    client = make_client(api, max_retries=3)
+    for _ in range(3):
+        api.json(429, {"error": "Rate limit exceeded"}, headers={"Retry-After": header})
+    api.json(200, {})
+    client.request("POST", "/api/event", body={})
+    assert sleeps[0] == 1.0
+    assert sleeps[1] == 1.0
+    assert 1.5 <= sleeps[2] <= 2.0
+
+
+async def test_async_rate_limit_honors_retry_after(
+    async_client: AsyncWhiteCircle, api: MockAPI, sleeps: list[float]
+) -> None:
+    api.json(429, {"error": "Rate limit exceeded"}, headers={"retry-after": "2.5"})
+    api.json(200, {"ok": True})
+    assert await async_client.request("POST", "/api/events", body={}) == {"ok": True}
+    assert sleeps == [2.5]
+
+
 def test_monthly_quota_429_is_not_retried(client: WhiteCircle, api: MockAPI) -> None:
     api.json(429, {"error": "Monthly request quota exceeded for promotional plan."})
     with pytest.raises(RateLimitError, match="quota"):

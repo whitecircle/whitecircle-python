@@ -81,7 +81,8 @@ The `_*.py` modules are the foundation. Change them only together with the maint
   - Every method is retried after an error where the request was never sent (connect, connect-timeout or pool errors), on 429 and on 503.
   - A 429 waits at least 1 s. A 429 about the monthly quota is never retried.
   - GET is also retried on 502, 504 and transport errors.
-  - `Retry-After` is not parsed. Redirects are not followed.
+  - A numeric `Retry-After` on a 429 is honored, clamped to `[MIN_RATE_LIMIT_RETRY_DELAY, MAX_RETRY_DELAY]`. Redirects
+    are not followed.
 - **Errors:** each status maps to its class in `_exceptions.py`. The message is `body["error"]` for JSON, otherwise the response text. `Authorization` is redacted from `.request` and `.response`.
 - **Logging:** use the `logging.getLogger("whitecircle")` logger with a `NullHandler`. `WHITECIRCLE_LOG` only sets its level, and importing never calls `basicConfig`. Never log, or put in exception messages, reprs or test output: API keys, `Authorization` headers, webhook secrets or signatures, request or response bodies, query strings, event content or user identifiers.
 

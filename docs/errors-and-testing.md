@@ -65,8 +65,9 @@ quick = client.with_options(timeout=2.0, max_retries=0)
 
 A check is billed each time it reaches the server. The client therefore resends a POST only when it was never sent
 (connection errors before the request went out), or on `429` and `503`. GETs are also retried on `502`, `504` and
-transport errors. The backoff is exponential, at least 1 s after a `429`, and a monthly-quota `429` is not retried.
-`Retry-After` is not used, and redirects are not followed. The default timeout is 60 s, with 5 s to connect.
+transport errors. The backoff is exponential; a `429` honors a numeric `Retry-After` header (clamped to 1–8 s) or waits
+at least 1 s, and a monthly-quota `429` is not retried. Redirects are not followed. The default timeout is 60 s, with
+5 s to connect.
 
 ## Async
 

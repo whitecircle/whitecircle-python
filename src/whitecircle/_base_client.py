@@ -1,5 +1,6 @@
 import asyncio
 import functools
+import math
 import os
 import random
 import time
@@ -109,6 +110,17 @@ def _resolve_base_url(api_key: str, region: str | None, base_url: str | httpx2.U
     return url
 
 
+def _retry_after_seconds(headers: httpx2.Headers) -> float | None:
+    raw = headers.get("retry-after")
+    if raw is None:
+        return None
+    try:
+        seconds = float(raw.strip())
+    except ValueError:
+        return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
+
+
 @functools.cache
 def _adapter(cast_to: Any) -> TypeAdapter[Any]:
     return TypeAdapter(cast_to)
@@ -206,6 +218,10 @@ class BaseClient:
         return data if cast_to is None else _adapter(cast_to).validate_python(data)
 
     def _retry_delay(self, attempt: int, error: APIStatusError | None = None) -> float:
+        if isinstance(error, RateLimitError):
+            retry_after = _retry_after_seconds(error.response.headers)
+            if retry_after is not None:
+                return min(max(retry_after, MIN_RATE_LIMIT_RETRY_DELAY), MAX_RETRY_DELAY)
         delay = min(INITIAL_RETRY_DELAY * 2.0 ** min(attempt, 1000), MAX_RETRY_DELAY) * (1 - 0.25 * random.random())
         return max(delay, MIN_RATE_LIMIT_RETRY_DELAY) if isinstance(error, RateLimitError) else delay
 
