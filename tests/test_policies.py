@@ -199,3 +199,19 @@ def test_policy_parses_unknown_future_selector_types_and_fields() -> None:
         ("message", "future_field"),
     ]
     assert policy.event_selector_list[1].model_extra == {"extra_attr": 1}
+
+
+@pytest.mark.parametrize(
+    "bad_item",
+    [
+        {"field": "content"},
+        {"type": 123, "field": "content"},
+        "message",
+        {"type": "future_surface", "field": 123},
+        {"type": "message", "field": 123},
+        {"type": "future_surface", "kind": 123},
+    ],
+)
+def test_policy_rejects_malformed_selectors(bad_item: object) -> None:
+    with pytest.raises(ValidationError):
+        Policy.model_validate({**POLICY, "event_selector_list": [bad_item]})

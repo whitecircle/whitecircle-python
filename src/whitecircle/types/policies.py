@@ -88,7 +88,11 @@ class Policy(BaseModel):
                     try:
                         out.append(EventSelector.model_validate(raw))
                     except pydantic.ValidationError:
-                        if isinstance(raw.get("type"), str):
+                        if (
+                            isinstance(raw.get("type"), str)
+                            and isinstance(raw.get("field"), str | None)
+                            and isinstance(raw.get("kind"), str | None)
+                        ):
                             out.append(EventSelector.model_construct(_fields_set=set(raw), **raw))
                         else:
                             raise
