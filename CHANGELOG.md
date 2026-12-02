@@ -11,8 +11,9 @@ All notable changes to this project are documented here. The format follows
   `update()`, `list()`), the `Policy` model and type exports. Target Policies with `event_selector_list` and
   `role_list` instead:
   - `applies_to="output"` -> `role_list=["assistant"]`; `applies_to="input"` -> `role_list=["user"]`;
-    `applies_to="any"` -> `role_list=[]`. Note that `role_list=["assistant"]` excludes tool-call arguments today; use
-    `role_list=[]` (or avoid restricting to `["assistant"]`) to judge `tool/arguments`.
+    `applies_to="any"` -> `role_list=[]`. Note that `tool/arguments` defaults to the user side: `role_list=[]` or
+    `["user"]` judges tool-call arguments as is, or pass `role="assistant"` on `Event.tool_call(...)` so an
+    assistant-only Policy judges the agent's own tool calls.
   - `content_type="artifact"` -> `event_selector_list=[EventSelector(type="artifact")]`; `content_type="session"` ->
     `event_selector_list=[EventSelector(type="message", field="content"), EventSelector(type="message", field="delta")]`;
     `content_type="any"` -> both (the server default when `event_selector_list` is omitted).
@@ -23,6 +24,12 @@ All notable changes to this project are documented here. The format follows
   `ValidationError` (a `ValueError`).
 - `policies.create()` and `metrics.create()` now require a non-empty `rules` sequence (omitting `rules` raises
   `TypeError`; passing `[]` raises `ValueError`).
+
+### Added
+
+- `Event.tool_call()`, `tool_result()`, `tool_definition()`, and `agent()` now accept optional `role=` to override
+  Policy direction (for example `Event.tool_call(..., role="assistant")` so an assistant-only Policy judges an agent's
+  own tool calls).
 
 ## [0.1.0] - 2026-11-29
 

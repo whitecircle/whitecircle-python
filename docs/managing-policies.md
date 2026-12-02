@@ -38,13 +38,13 @@ At least one rule must flag. Two fields decide which Events a Policy evaluates:
 
 ## Judge tool calls
 
-Tool Events are skipped unless you select them explicitly. Today, the API classifies tool-call arguments on the user
-side, so `role_list=["assistant"]` checks assistant messages and `tool/output` but skips `tool/arguments`. To judge
-tool-call arguments alongside assistant replies and tool outputs, avoid restricting `role_list` to `["assistant"]`
-(use `role_list=[]`):
+Tool Events are skipped unless you select them explicitly. By default, `tool/arguments` is classified on the user side,
+so `role_list=[]` or `["user"]` judges tool-call arguments as they are while `role_list=["assistant"]` skips them. To
+have an assistant-only Policy judge your agent's own tool calls (without also judging user messages), pass
+`role="assistant"` on `Event.tool_call(...)` — recommended for agents that log their own tool calls:
 
 ```python
-from whitecircle import EventSelector, Rule, WhiteCircle
+from whitecircle import Event, EventSelector, Rule, WhiteCircle
 
 client = WhiteCircle()
 tool_policy = client.policies.create(
@@ -56,8 +56,12 @@ tool_policy = client.policies.create(
         EventSelector(type="tool", field="arguments"),
         EventSelector(type="tool", field="output"),
     ],
-    role_list=[],
+    role_list=["assistant"],
     mode="shadow",
+)
+result = client.events.check(
+    Event.tool_call("run_sql", {"query": "SELECT * FROM orders"}, role="assistant", call_id="c1"),
+    include_shadow=True,
 )
 ```
 

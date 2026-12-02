@@ -96,8 +96,16 @@ def test_tool_arguments_targeting(
     assert prod_result.policies is not None
     assert prod_result.policies[made.id].shadow is False
 
-    # role_list=["assistant"] excludes tool/arguments today.
+    # Without role="assistant", tool/arguments defaults to the user side so role_list=["assistant"] skips it.
     client.policies.update(made.id, role_list=["assistant"])
     excluded_result = client.events.check(event, run_id=f"{marker}-assistant")
     assert_known_fields(excluded_result)
     assert made.id not in (excluded_result.policies or {})
+
+    assistant_event = Event.tool_call(
+        "order_fruit", {"item": "pineapples"}, role="assistant", call_id="c2", metadata={"sdk_live": marker}
+    )
+    override_result = client.events.check(assistant_event, run_id=f"{marker}-assistant-override")
+    assert_known_fields(override_result)
+    assert override_result.policies is not None
+    assert override_result.policies[made.id].shadow is False
