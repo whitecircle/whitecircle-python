@@ -17,6 +17,8 @@ class Artifacts(SyncAPIResource):
         external_session_id: str | None = None,
         internal_session_id: str | None = None,
         role: Role | None = None,
+        trace_id: str | None = None,
+        span_id: str | None = None,
         metadata: ArtifactMetadata | None = None,
         timeout: Timeout | NotGiven = not_given,
     ) -> ArtifactCheckResult:
@@ -33,6 +35,8 @@ class Artifacts(SyncAPIResource):
             "external_session_id": external_session_id,
             "internal_session_id": internal_session_id,
             "role": role,
+            "trace_id": trace_id,
+            "span_id": span_id,
             "metadata": metadata,
         }
         return self._post("/api/artifact", body=body, timeout=timeout, cast_to=ArtifactCheckResult)
@@ -76,6 +80,8 @@ class AsyncArtifacts(AsyncAPIResource):
         external_session_id: str | None = None,
         internal_session_id: str | None = None,
         role: Role | None = None,
+        trace_id: str | None = None,
+        span_id: str | None = None,
         metadata: ArtifactMetadata | None = None,
         timeout: Timeout | NotGiven = not_given,
     ) -> ArtifactCheckResult:
@@ -92,6 +98,8 @@ class AsyncArtifacts(AsyncAPIResource):
             "external_session_id": external_session_id,
             "internal_session_id": internal_session_id,
             "role": role,
+            "trace_id": trace_id,
+            "span_id": span_id,
             "metadata": metadata,
         }
         return await self._post("/api/artifact", body=body, timeout=timeout, cast_to=ArtifactCheckResult)
