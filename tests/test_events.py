@@ -355,3 +355,22 @@ async def test_api_status_error_exposes_rate_limit_headers(call: Call, api: Mock
     with pytest.raises(InternalServerError) as caught_500:
         await call("events", "check", Event.user("hi"))
     assert caught_500.value.rate_limit is None
+
+
+async def test_check_many_skip_retries_429_with_retry_after_and_attaches_rate_limit(
+    call: Call, api: MockAPI, sleeps: list[float]
+) -> None:
+    api.json(
+        429,
+        {"error": "Rate limit exceeded"},
+        headers={**RATE_LIMIT_HEADERS, "x-ratelimit-events-remaining": "0", "retry-after": "2"},
+    )
+    api.json(
+        200,
+        {"flagged": False, "run_id": "run_1", "messages": [result("message", "evt_1")]},
+        headers={**RATE_LIMIT_HEADERS, "x-ratelimit-events-remaining": "4"},
+    )
+    batch = await call("events", "check_many", [Event.user("hi", event_id="evt_1")], skip=True)
+    assert len(api.requests) == 2
+    assert sleeps == [2.0]
+    assert batch.rate_limit == EventsRateLimit(limit=5, remaining=4, reset=1.0, window=1.0)

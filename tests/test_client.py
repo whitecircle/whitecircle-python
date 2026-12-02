@@ -250,11 +250,24 @@ async def test_async_rate_limit_honors_retry_after(
     assert sleeps == [2.5]
 
 
-def test_monthly_quota_429_is_not_retried(client: WhiteCircle, api: MockAPI) -> None:
-    api.json(429, {"error": "Monthly request quota exceeded for promotional plan."})
+def test_monthly_quota_429_is_not_retried(client: WhiteCircle, api: MockAPI, sleeps: list[float]) -> None:
+    api.json(
+        429,
+        {"error": "Monthly request quota exceeded for promotional plan."},
+        headers={"Retry-After": "1"},
+    )
     with pytest.raises(RateLimitError, match="quota"):
         client.request("POST", "/api/event", body={})
     assert len(api.requests) == 1
+    assert sleeps == []
+
+
+def test_retry_after_is_ignored_on_503(client: WhiteCircle, api: MockAPI, sleeps: list[float]) -> None:
+    api.json(503, {"error": "busy"}, headers={"Retry-After": "5"})
+    api.json(200, {})
+    client.request("POST", "/api/event", body={})
+    assert len(sleeps) == 1
+    assert 0.375 <= sleeps[0] <= 0.5
 
 
 @pytest.mark.parametrize("error", [httpx2.ReadTimeout("slow"), httpx2.ReadError("reset"), httpx2.WriteError("x")])
