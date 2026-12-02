@@ -34,6 +34,11 @@ All notable changes to this project are documented here. The format follows
   Policy direction (for example `Event.tool_call(..., role="assistant")` so an assistant-only Policy judges an agent's
   own tool calls).
 - `artifacts.check()` now accepts optional `trace_id` and `span_id`.
+- `EventsRateLimit` (`limit`, `remaining`, `reset`, `window`) on `EventCheckResult.rate_limit`,
+  `EventsCheckResult.rate_limit`, and `APIStatusError.rate_limit`, parsed from `x-ratelimit-events-*` response headers
+  (`None` when absent).
+- HTTP `429` retries now honor a numeric `Retry-After` header (clamped between `MIN_RATE_LIMIT_RETRY_DELAY` and
+  `MAX_RETRY_DELAY`), falling back to exponential backoff when absent or non-numeric.
 
 ### Fixed
 

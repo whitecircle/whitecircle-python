@@ -69,6 +69,42 @@ transport errors. The backoff is exponential; a `429` honors a numeric `Retry-Af
 at least 1 s, and a monthly-quota `429` is not retried. Redirects are not followed. The default timeout is 60 s, with
 5 s to connect.
 
+## Rate limits
+
+Projects with a per-second Event limit enforce a fixed one-second window across all API keys:
+
+- **Counted:** once per Event sent to the API, including `skip=True` Events, and once per stream at start.
+  Reference-only Events are not counted.
+- **Where a rejection shows up:** on `events.check()` (with or without `skip`) and normal `events.check_many()`
+  batches, a rate-limited Event comes back inside HTTP `200` with `status == "failed"` and `"Rate limit exceeded"` in
+  `note`. Only a `skip=True` batch on `events.check_many()` fails the whole request with HTTP `429`
+  (`RateLimitError`, carrying `Retry-After`, which the client retries automatically).
+- **Inspecting the budget:** `result.rate_limit` on `EventCheckResult` and `EventsCheckResult` (and `error.rate_limit`
+  on `APIStatusError`) parses `x-ratelimit-events-{limit,remaining,reset,window}` into an `EventsRateLimit`, or `None`
+  when the project has no limit or no Event reached the limiter.
+
+Resend rate-limited Events from a normal batch after `rate_limit.reset`:
+
+```python
+import time
+
+from whitecircle import Event, WhiteCircle
+
+client = WhiteCircle()
+pending = [Event.user(f"message {i}") for i in range(10)]
+batch = client.events.check_many(pending, external_session_id="conversation_456")
+
+failed = [
+    event
+    for event, item in zip(pending, batch.results, strict=True)
+    if item.status == "failed" and "rate limit" in (item.note or "").lower()
+]
+if failed:
+    time.sleep(batch.rate_limit.reset if batch.rate_limit is not None else 1.0)
+    retried = client.events.check_many(failed, external_session_id="conversation_456")
+    print(retried.flagged, retried.rate_limit)
+```
+
 ## Async
 
 ```python
