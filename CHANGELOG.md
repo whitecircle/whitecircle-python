@@ -21,6 +21,8 @@ All notable changes to this project are documented here. The format follows
 - `EventSelector` now validates `type` and `field` at construction: non-`artifact` selectors require `field` to be one
   of that type's allowed fields, and `artifact` selectors reject `field` (use `kind` instead), raising
   `ValidationError` (a `ValueError`).
+- `policies.create()` and `metrics.create()` now require a non-empty `rules` sequence (omitting `rules` raises
+  `TypeError`; passing `[]` raises `ValueError`).
 
 ## [0.1.0] - 2026-11-29
 

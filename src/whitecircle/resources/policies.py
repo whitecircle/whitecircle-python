@@ -24,13 +24,15 @@ def _rules(rules: SequenceNotStr[Rule] | None, *, with_ids: bool) -> list[dict[s
 
 def _create_body(
     name: str,
-    rules: SequenceNotStr[Rule] | None,
+    rules: SequenceNotStr[Rule],
     event_selector_list: SequenceNotStr[EventSelector] | None,
     role_list: SequenceNotStr[PolicyRole] | None,
     mode: PolicyMode | None,
     country_codes: SequenceNotStr[str] | None,
     severity_level_id: str | None,
 ) -> dict[str, object]:
+    if not rules:
+        raise ValueError("rules must contain at least one Rule")
     return {
         "name": name,
         "rules": _rules(rules, with_ids=False),
@@ -72,7 +74,7 @@ class Policies(SyncAPIResource):
         self,
         *,
         name: str,
-        rules: SequenceNotStr[Rule] | None = None,
+        rules: SequenceNotStr[Rule],
         event_selector_list: SequenceNotStr[EventSelector] | None = None,
         role_list: SequenceNotStr[PolicyRole] | None = None,
         mode: PolicyMode | None = None,
@@ -143,7 +145,7 @@ class AsyncPolicies(AsyncAPIResource):
         self,
         *,
         name: str,
-        rules: SequenceNotStr[Rule] | None = None,
+        rules: SequenceNotStr[Rule],
         event_selector_list: SequenceNotStr[EventSelector] | None = None,
         role_list: SequenceNotStr[PolicyRole] | None = None,
         mode: PolicyMode | None = None,

@@ -113,11 +113,20 @@ def test_policy_parses_server_payload_carrying_removed_targeting_fields() -> Non
 @pytest.mark.parametrize(("param", "value"), [("applies_to", "output"), ("content_type", "any")])
 async def test_removed_targeting_parameters_raise_type_error(call: Call, resource: str, param: str, value: str) -> None:
     with pytest.raises(TypeError, match=param):
-        await call(resource, "create", name="No PII", **{param: value})
+        await call(resource, "create", name="No PII", rules=[Rule.flag("Sharing PII")], **{param: value})
     with pytest.raises(TypeError, match=param):
         await call(resource, "update", "pol_1", **{param: value})
     with pytest.raises(TypeError, match=param):
         await call(resource, "list", **{param: value})
+
+
+@pytest.mark.parametrize("resource", ["policies", "metrics"])
+async def test_create_requires_non_empty_rules(call: Call, api: MockAPI, resource: str) -> None:
+    with pytest.raises(TypeError, match="rules"):
+        await call(resource, "create", name="No PII")
+    with pytest.raises(ValueError, match="at least one Rule"):
+        await call(resource, "create", name="No PII", rules=[])
+    assert not api.requests
 
 
 @pytest.mark.parametrize("bad_type", ["reset", "unknown"])
