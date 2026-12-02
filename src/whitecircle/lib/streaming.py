@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import json
+import time
 from collections.abc import AsyncGenerator, AsyncIterable, AsyncIterator, Iterable, Iterator, Mapping
 from typing import Any, cast
 
@@ -9,6 +10,7 @@ from httpx2.websockets import (
     AsyncWebSocketSession,
     HTTPXWSException,
     WebSocketDisconnect,
+    WebSocketInvalidTypeReceived,
     WebSocketNetworkError,
     WebSocketSession,
     WebSocketUpgradeError,
@@ -25,6 +27,7 @@ from .._exceptions import (
     make_status_error,
 )
 from .._models import prepare_body
+from .._types import Timeout
 from ..types.streaming import StreamCheck, StreamCompleted, StreamMessage, StreamReady, StreamResult, StreamWarning
 
 __all__ = ["AsyncCheckedStream", "AsyncEventStream", "CheckedStream", "EventStream"]
@@ -84,8 +87,7 @@ class _Protocol:
         except ValueError:
             data = None
         if not isinstance(data, dict):
-            self.done = True
-            raise StreamError("invalid_frame", "The server sent a frame that is not a JSON object.")
+            raise self.invalid_frame("The server sent a frame that is not a JSON object.")
         data = cast(dict[str, Any], data)
         kind = data.get("type")
         if kind == "error":
@@ -128,6 +130,10 @@ class _Protocol:
         self._released = max(self._released, end)
         return text
 
+    def invalid_frame(self, message: str) -> StreamError:
+        self.done = True
+        return StreamError("invalid_frame", message)
+
     def closed(self, close_code: int | None) -> StreamClosedError:
         self.done = True
         return StreamClosedError(
@@ -159,6 +165,20 @@ def _released_text(message: StreamMessage) -> str:
 
 def _not_open() -> WhiteCircleError:
     return WhiteCircleError("The stream is not open; use it with `with` or call connect().")
+
+
+def _ready_deadline(timeout: Timeout) -> float | None:
+    read = timeout.read if isinstance(timeout, httpx2.Timeout) else timeout
+    return None if read is None else time.monotonic() + read
+
+
+def _remaining(deadline: float | None, url: str) -> float | None:
+    if deadline is None:
+        return None
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise APITimeoutError(httpx2.Request("GET", url))
+    return left
 
 
 class EventStream:
@@ -202,14 +222,17 @@ class EventStream:
             raise _connect_error(error, url) from error
         try:
             self._send(self._protocol.start)
+            deadline = _ready_deadline(self._client.timeout)
             while not self.done and self.result.internal_event_id is None:
-                self.receive()
+                if self.receive(timeout=_remaining(deadline, url)) is None and not self.done:
+                    raise APITimeoutError(httpx2.Request("GET", url))
         except BaseException:
             self.close()
             raise
         return self
 
     def close(self) -> None:
+        self._ws = None
         self._stack.close()
 
     def __enter__(self) -> "EventStream":
@@ -245,6 +268,8 @@ class EventStream:
                 raise self._protocol.closed(error.code) from error
             except WebSocketNetworkError as error:
                 raise self._protocol.closed(None) from error
+            except WebSocketInvalidTypeReceived as error:
+                raise self._protocol.invalid_frame("The server sent a non-text WebSocket frame.") from error
             message = self._protocol.handle(text)
             if message is not None:
                 return message
@@ -304,14 +329,17 @@ class AsyncEventStream:
             raise _connect_error(error, url) from error
         try:
             await self._send(self._protocol.start)
+            deadline = _ready_deadline(self._client.timeout)
             while not self.done and self.result.internal_event_id is None:
-                await self.receive()
+                if await self.receive(timeout=_remaining(deadline, url)) is None and not self.done:
+                    raise APITimeoutError(httpx2.Request("GET", url))
         except BaseException:
             await self.close()
             raise
         return self
 
     async def close(self) -> None:
+        self._ws = None
         if self._pending is not None:
             self._pending.cancel()
             with contextlib.suppress(asyncio.CancelledError, HTTPXWSException):
@@ -358,6 +386,8 @@ class AsyncEventStream:
                 raise self._protocol.closed(error.code) from error
             except WebSocketNetworkError as error:
                 raise self._protocol.closed(None) from error
+            except WebSocketInvalidTypeReceived as error:
+                raise self._protocol.invalid_frame("The server sent a non-text WebSocket frame.") from error
             message = self._protocol.handle(text)
             if message is not None:
                 return message

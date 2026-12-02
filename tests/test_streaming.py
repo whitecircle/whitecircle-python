@@ -14,6 +14,7 @@ import wsproto.events
 from httpx2.websockets import ASGIWebSocketTransport
 
 from whitecircle import (
+    APITimeoutError,
     AsyncWhiteCircle,
     AuthenticationError,
     StreamClosedError,
@@ -91,6 +92,8 @@ class Server:
                     sock.sendall(connection.send(wsproto.events.TextMessage(json.dumps(arg))))
                 elif step == "raw":
                     sock.sendall(connection.send(wsproto.events.TextMessage(arg)))
+                elif step == "bytes":
+                    sock.sendall(connection.send(wsproto.events.BytesMessage(arg)))
                 else:
                     with contextlib.suppress(OSError):  # the client may already have dropped the socket
                         sock.sendall(connection.send(wsproto.events.CloseConnection(arg)))
@@ -125,6 +128,8 @@ class Server:
                 await send({"type": "websocket.send", "text": json.dumps(arg)})
             elif step == "raw":
                 await send({"type": "websocket.send", "text": arg})
+            elif step == "bytes":
+                await send({"type": "websocket.send", "bytes": arg})
             else:
                 await send({"type": "websocket.close", "code": arg, "reason": ""})
                 self.close_sent = True
@@ -396,3 +401,49 @@ async def test_async_token_source() -> None:
         client = AsyncWhiteCircle(api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=http_client)
         reply = AsyncCheckedStream(AsyncEventStream(client, environment_id=ENVIRONMENT_ID), tokens())
         assert [text async for text in reply] == ["ab"]
+
+
+async def test_append_after_close_raises_not_open(mode: Mode) -> None:
+    server = Server(("recv", 1), READY)
+    if mode == "sync":
+        with httpx2.Client(transport=SocketTransport(server)) as sync_http:
+            sync_client = WhiteCircle(api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=sync_http)
+            with EventStream(sync_client, environment_id=ENVIRONMENT_ID) as stream:
+                pass
+            with pytest.raises(WhiteCircleError, match="not open"):
+                stream.append("late")
+        return
+    async with async_http(server) as http_client:
+        client = AsyncWhiteCircle(api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=http_client)
+        async with AsyncEventStream(client, environment_id=ENVIRONMENT_ID) as async_stream:
+            pass
+        with pytest.raises(WhiteCircleError, match="not open"):
+            await async_stream.append("late")
+
+
+async def test_binary_frame_raises_stream_error(mode: Mode) -> None:
+    server = Server(("recv", 1), READY, ("recv", 1), ("bytes", b"\x00\x01"), CLOSE)
+
+    with pytest.raises(StreamError) as raised:
+        await checked(mode, server, iter(["Hi"]))
+
+    assert raised.value.code == "invalid_frame"
+    assert not raised.value.retryable
+
+
+async def test_connect_times_out_waiting_for_ready(mode: Mode) -> None:
+    server = Server(("recv", 1))
+    if mode == "sync":
+        with httpx2.Client(transport=SocketTransport(server)) as sync_http:
+            sync_client = WhiteCircle(
+                api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=sync_http, timeout=0.05
+            )
+            with pytest.raises(APITimeoutError):
+                EventStream(sync_client, environment_id=ENVIRONMENT_ID).connect()
+            await server.wait_for("closed")
+        return
+    async with async_http(server) as http_client:
+        client = AsyncWhiteCircle(api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=http_client, timeout=0.05)
+        with pytest.raises(APITimeoutError):
+            await AsyncEventStream(client, environment_id=ENVIRONMENT_ID).connect()
+        await server.wait_for("closed")
