@@ -200,6 +200,24 @@ def test_policy_parses_unknown_future_selector_types_and_fields() -> None:
     ]
     assert policy.event_selector_list[1].model_extra == {"extra_attr": 1}
 
+    rebuilt = Policy(
+        id=policy.id,
+        name=policy.name,
+        rules=policy.rules,
+        event_selector_list=policy.event_selector_list,
+        role_list=policy.role_list,
+        mode=policy.mode,
+        created_at=policy.created_at,
+        state=policy.state,
+        country_codes=policy.country_codes,
+    )
+    assert [(s.type, s.field) for s in rebuilt.event_selector_list] == [
+        ("message", "content"),
+        ("future_surface", "summary"),
+        ("message", "future_field"),
+    ]
+    assert rebuilt.event_selector_list[1].model_extra == {"extra_attr": 1}
+
 
 @pytest.mark.parametrize(
     "bad_item",

@@ -44,7 +44,9 @@ class EventSelector(BaseModel):
 
     @pydantic.model_validator(mode="after")
     def _check_field(self) -> Self:
-        allowed = _ALLOWED_SELECTOR_FIELDS[self.type]
+        allowed = _ALLOWED_SELECTOR_FIELDS.get(self.type)
+        if allowed is None:
+            raise ValueError(f"unknown EventSelector type: {self.type!r}")
         if self.type == "artifact":
             if self.field is not None:
                 raise ValueError("an artifact EventSelector does not take field (use kind instead)")
