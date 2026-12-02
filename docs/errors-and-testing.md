@@ -83,24 +83,46 @@ Projects with a per-second Event limit enforce a fixed one-second window across 
   on `APIStatusError`) parses `x-ratelimit-events-{limit,remaining,reset,window}` into an `EventsRateLimit`, or `None`
   when the project has no limit or no Event reached the limiter.
 
-If a batch crosses a window reset, a later Event can succeed while an earlier one fails, so resending only the failed
-Events would judge them after Events they preceded; resend the whole batch under a fresh `external_session_id` after
-`rate_limit.reset` to keep the original context order:
+Resending only failed Events or only the latest batch either checks them after Events they preceded or drops earlier
+conversation context; replay the whole conversation under a fresh `external_session_id` in batches no larger than
+`rate_limit.limit`, waiting `rate_limit.reset` between batches, and read verdicts only once no Event failed:
 
 ```python
 import time
 
 from whitecircle import Event, WhiteCircle
+from whitecircle.types import EventResult
 
 client = WhiteCircle()
-pending = [Event.user(f"message {i}") for i in range(10)]
-batch = client.events.check_many(pending, external_session_id="conversation_456")
+conversation = [Event.user(f"turn {i}") for i in range(10)]
 
-rate_limited = any(item.status == "failed" and "rate limit" in (item.note or "").lower() for item in batch.results)
-if rate_limited:
-    time.sleep(batch.rate_limit.reset if batch.rate_limit is not None else 1.0)
-    retried = client.events.check_many(pending, external_session_id="conversation_456_retry_1")
-    print(retried.flagged, retried.rate_limit)
+
+def check_conversation(events: list[Event], session: str) -> list[EventResult]:
+    chunk_size = 50
+    for attempt in range(5):
+        current_session = session if attempt == 0 else f"{session}_retry_{attempt}"
+        results: list[EventResult] = []
+        reset = 1.0
+        for start in range(0, len(events), chunk_size):
+            if start > 0:
+                time.sleep(reset)
+            batch = client.events.check_many(events[start : start + chunk_size], external_session_id=current_session)
+            if batch.rate_limit is not None:
+                chunk_size = min(50, max(1, batch.rate_limit.limit))
+                reset = batch.rate_limit.reset
+            if any(item.status == "failed" and "rate limit" in (item.note or "").lower() for item in batch.results):
+                time.sleep(reset)
+                break
+            results.extend(batch.results)
+        else:
+            if all(item.status != "failed" for item in results):
+                return results
+            raise RuntimeError("One or more Events failed for a non-rate-limit reason")
+    raise RuntimeError("Conversation still rate-limited after retries")
+
+
+results = check_conversation(conversation, "conversation_456")
+print(any(item.flagged for item in results))
 ```
 
 ## Async
