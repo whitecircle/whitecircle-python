@@ -234,8 +234,8 @@ The SDK logs method, path, status, duration and retries on the standard `whiteci
 until you configure it or set `WHITECIRCLE_LOG=debug` (or `info`, `warning`, `error`). It never logs API keys,
 bodies or query strings.
 
-To call an endpoint the SDK does not wrap, `client.request("GET", "/api/usage", params={"period": 7})` returns the
-parsed JSON.
+To call an endpoint the SDK does not wrap, `client.request("GET", "/api/some/new/endpoint", params={"x": 1})` returns
+the parsed JSON.
 
 ## Contributing
 

@@ -77,6 +77,7 @@ from datetime import UTC, datetime
 from whitecircle import Event, WhiteCircle
 
 client = WhiteCircle()
+run = "run_pr_1234"
 started = datetime.now(UTC)
 output = run_search()
 client.events.check(

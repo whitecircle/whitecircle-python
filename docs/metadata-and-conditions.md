@@ -39,7 +39,7 @@ condition = client.conditions.create(
     name="EU pro users",
     conditions=(field("user.region") == "eu") & (field("user.plan") == "pro"),
     environment_ids=["env_prod"],
-    policy_ids=[policy.id],
+    policy_ids=["pol_123"],
     state="Active",
 )
 ```
@@ -66,6 +66,7 @@ Combine with `&`, not `and`: `and` raises `TypeError` instead of silently droppi
 from whitecircle import Event, WhiteCircle
 
 client = WhiteCircle()
+meta = {"app": "support-bot"}
 result = client.events.check(Event.user("My card number is 4111 1111 1111 1111", metadata=meta))
 
 for policy_result in (result.policies or {}).values():

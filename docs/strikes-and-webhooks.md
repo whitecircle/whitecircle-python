@@ -10,7 +10,7 @@ from whitecircle import Event, WhiteCircle
 
 client = WhiteCircle()
 meta = {"user": {"id": "user-123", "email": "user@example.com", "ip": "203.0.113.10"}}
-client.events.check(Event.user(text, metadata=meta), external_session_id="conversation_456")
+client.events.check(Event.user("Hello, can you help?", metadata=meta), external_session_id="conversation_456")
 ```
 
 ## Read a user's risk
@@ -36,8 +36,8 @@ from whitecircle import WhiteCircle
 
 client = WhiteCircle()
 created = client.users.strikes.create(
-    policy_id=policy.id,
-    severity_level_id=severity_level_id,  # must be the Policy's current severity_level_id
+    policy_id="pol_123",
+    severity_level_id="sev_high",  # must be the Policy's current severity_level_id
     user_id="user-123",
     external_session_id="conversation_456",
 )
@@ -45,6 +45,27 @@ print(created.action)
 ```
 
 Pass exactly one of `user_id` or `email`, and exactly one of `external_session_id` or `internal_session_id`.
+
+## User properties
+
+Read or merge custom properties stored on existing users with `client.users.properties`:
+
+```python
+from whitecircle import WhiteCircle
+from whitecircle.types import UserProperties
+
+client = WhiteCircle()
+props = client.users.properties.get(user_id="user-123")  # pass exactly one of user_id, email or ip
+print(props)
+
+updated = client.users.properties.update(
+    [UserProperties(user_id="user-123", properties={"plan": "pro", "old_flag": None})]
+)
+print(updated.users, updated.not_found)
+```
+
+`update()` merges properties into 1 to 100 existing users; setting a key to `None` removes it, and unknown user IDs
+are reported in `not_found`.
 
 ## Appeals
 

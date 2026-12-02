@@ -20,9 +20,10 @@ inline = ArtifactContent.from_bytes(Path("upload.jpg").read_bytes())  # sent as 
 ## Standalone images
 
 ```python
-from whitecircle import WhiteCircle
+from whitecircle import ArtifactContent, WhiteCircle
 
 client = WhiteCircle()
+by_url = ArtifactContent.from_url("https://cdn.example.com/avatar.png")
 result = client.artifacts.check(by_url, role="user", external_artifact_id="upload_123")
 if result.flagged:
     reject_upload()
@@ -40,9 +41,13 @@ result is stored.
 ## Images in a conversation
 
 ```python
-from whitecircle import Event, WhiteCircle
+from pathlib import Path
+
+from whitecircle import ArtifactContent, Event, WhiteCircle
 
 client = WhiteCircle()
+inline = ArtifactContent.from_bytes(Path("upload.jpg").read_bytes())
+meta = {"app": "pharmacy-bot"}
 session = "conversation_456"
 client.events.check(Event.user("Is this rash serious?", metadata=meta), external_session_id=session)
 client.events.check(

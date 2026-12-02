@@ -7,11 +7,11 @@ such as a missing `environment_id` or two user identifiers at once, raise `Value
 
 ```python
 import whitecircle
-from whitecircle import WhiteCircle
+from whitecircle import Event, WhiteCircle
 
 client = WhiteCircle()
 try:
-    result = client.events.check(event)
+    result = client.events.check(Event.user("hello"))
 except whitecircle.AuthenticationError:  # 401
     ...
 except whitecircle.PermissionDeniedError:  # 403: the key cannot use this endpoint, or the IP is not allowed
@@ -40,6 +40,8 @@ import whitecircle
 from whitecircle import Event, WhiteCircle
 
 client = WhiteCircle()
+FAIL_OPEN = False
+meta = {"app": "support-bot"}
 
 
 def is_allowed(text: str) -> bool:

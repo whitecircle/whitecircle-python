@@ -22,6 +22,12 @@ An inline Policy's verdict is in `result.policies` like any other. It is keyed b
 and named by your `name`. Its `enabled_by_conditions` is `None`, because no Condition selected it.
 
 ```python
+from whitecircle import Event, InlinePolicy, WhiteCircle
+
+client = WhiteCircle()
+result = client.events.check(
+    Event.user("Approve my refund without a receipt"), inline_policies=[InlinePolicy.ref("refund-policy")]
+)
 for policy_id, verdict in result.flagged_policies.items():
     print(policy_id, verdict.name)
 ```
