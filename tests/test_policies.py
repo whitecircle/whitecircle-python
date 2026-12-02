@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 import whitecircle
 from whitecircle import EventSelector, Rule, types
@@ -117,3 +118,54 @@ async def test_removed_targeting_parameters_raise_type_error(call: Call, resourc
         await call(resource, "update", "pol_1", **{param: value})
     with pytest.raises(TypeError, match=param):
         await call(resource, "list", **{param: value})
+
+
+@pytest.mark.parametrize("bad_type", ["reset", "unknown"])
+def test_event_selector_rejects_unknown_type(bad_type: str) -> None:
+    with pytest.raises(ValidationError):
+        EventSelector.model_validate({"type": bad_type, "field": "content"})
+
+
+@pytest.mark.parametrize(
+    ("selector_type", "expected_fields"),
+    [
+        ("message", "content, delta"),
+        ("tool", "arguments, output, definition"),
+        ("function", "arguments, output, definition"),
+        ("agent", "input, instructions, output, state"),
+        ("reasoning", "content, delta"),
+    ],
+)
+def test_event_selector_requires_allowed_field_for_non_artifact(selector_type: str, expected_fields: str) -> None:
+    with pytest.raises(ValueError, match=expected_fields):
+        EventSelector.model_validate({"type": selector_type})
+    with pytest.raises(ValueError, match=expected_fields):
+        EventSelector.model_validate({"type": selector_type, "field": "invalid"})
+
+
+def test_event_selector_rejects_field_on_artifact() -> None:
+    with pytest.raises(ValueError, match="artifact EventSelector does not take field"):
+        EventSelector(type="artifact", field="content")
+    assert EventSelector(type="artifact").model_dump(exclude_unset=True) == {"type": "artifact"}
+    assert EventSelector(type="artifact", kind="image").model_dump(exclude_unset=True) == {
+        "type": "artifact",
+        "kind": "image",
+    }
+
+
+def test_policy_parses_unknown_future_selector_types_and_fields() -> None:
+    payload = {
+        **POLICY,
+        "event_selector_list": [
+            {"type": "message", "field": "content"},
+            {"type": "future_surface", "field": "summary", "extra_attr": 1},
+            {"type": "message", "field": "future_field"},
+        ],
+    }
+    policy = Policy.model_validate(payload)
+    assert [(s.type, s.field) for s in policy.event_selector_list] == [
+        ("message", "content"),
+        ("future_surface", "summary"),
+        ("message", "future_field"),
+    ]
+    assert policy.event_selector_list[1].model_extra == {"extra_attr": 1}

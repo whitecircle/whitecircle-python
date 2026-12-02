@@ -18,6 +18,9 @@ All notable changes to this project are documented here. The format follows
     `content_type="any"` -> both (the server default when `event_selector_list` is omitted).
   - `list(applies_to=...)` / `list(content_type=...)` -> filter `list()` on `role_list` / `event_selector_list`.
 - Removed `"reset"` from `SelectorType` (the API rejects `"reset"` selectors).
+- `EventSelector` now validates `type` and `field` at construction: non-`artifact` selectors require `field` to be one
+  of that type's allowed fields, and `artifact` selectors reject `field` (use `kind` instead), raising
+  `ValidationError` (a `ValueError`).
 
 ## [0.1.0] - 2026-11-29
 

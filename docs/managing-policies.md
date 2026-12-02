@@ -26,7 +26,8 @@ policy = client.policies.create(
 At least one rule must flag. Two fields decide which Events a Policy evaluates:
 
 - `event_selector_list` picks Event types and fields. Omitting it defaults to `message/content`, `message/delta` and
-  `artifact`. Every selector requires `field` except `artifact` (which takes an optional `kind`, such as `"image"`):
+  `artifact`; when passed, it must be non-empty. Every selector requires `field` except `artifact` (which takes an
+  optional `kind`, such as `"image"`):
   - `message`: `content`, `delta`
   - `tool` / `function`: `arguments`, `output`, `definition`
   - `agent`: `input`, `instructions`, `output`, `state`
