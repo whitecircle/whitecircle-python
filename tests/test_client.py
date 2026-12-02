@@ -1,4 +1,5 @@
 import enum
+import json
 import logging
 import pickle
 import uuid
@@ -219,14 +220,27 @@ def test_rate_limit_waits_at_least_one_second(client: WhiteCircle, api: MockAPI,
     assert sleeps == [1.0]
 
 
+def _assert_replayed(
+    requests: list[httpx2.Request], count: int, method: str, path: str, body: dict[str, object] | None = None
+) -> None:
+    assert len(requests) == count
+    for request in requests:
+        assert (request.method, request.url.path) == (method, path)
+        if body is None:
+            assert request.content == b""
+        else:
+            assert json.loads(request.content) == body
+
+
 @pytest.mark.parametrize(("header", "expected"), [("0", 1.0), ("0.2", 1.0), ("1", 1.0), ("3.5", 3.5), ("30", 8.0)])
 def test_rate_limit_honors_and_clamps_retry_after(
     client: WhiteCircle, api: MockAPI, sleeps: list[float], header: str, expected: float
 ) -> None:
     api.json(429, {"error": "Rate limit exceeded"}, headers={"Retry-After": header})
     api.json(200, {})
-    client.request("POST", "/api/event", body={})
+    client.request("POST", "/api/event", body={"n": 1})
     assert sleeps == [expected]
+    _assert_replayed(api.requests, 2, "POST", "/api/event", {"n": 1})
 
 
 @pytest.mark.parametrize("header", ["Wed, 21 Oct 2026 07:28:00 GMT", "soon", "-2", "nan", "inf"])
@@ -235,10 +249,11 @@ def test_non_numeric_retry_after_falls_back_to_backoff(api: MockAPI, sleeps: lis
     for _ in range(3):
         api.json(429, {"error": "Rate limit exceeded"}, headers={"Retry-After": header})
     api.json(200, {})
-    client.request("POST", "/api/event", body={})
+    client.request("POST", "/api/event", body={"n": 2})
     assert sleeps[0] == 1.0
     assert sleeps[1] == 1.0
     assert 1.5 <= sleeps[2] <= 2.0
+    _assert_replayed(api.requests, 4, "POST", "/api/event", {"n": 2})
 
 
 async def test_async_rate_limit_honors_retry_after(
@@ -246,8 +261,9 @@ async def test_async_rate_limit_honors_retry_after(
 ) -> None:
     api.json(429, {"error": "Rate limit exceeded"}, headers={"retry-after": "2.5"})
     api.json(200, {"ok": True})
-    assert await async_client.request("POST", "/api/events", body={}) == {"ok": True}
+    assert await async_client.request("POST", "/api/events", body={"events": []}) == {"ok": True}
     assert sleeps == [2.5]
+    _assert_replayed(api.requests, 2, "POST", "/api/events", {"events": []})
 
 
 def test_monthly_quota_429_is_not_retried(client: WhiteCircle, api: MockAPI, sleeps: list[float]) -> None:
@@ -257,17 +273,18 @@ def test_monthly_quota_429_is_not_retried(client: WhiteCircle, api: MockAPI, sle
         headers={"Retry-After": "1"},
     )
     with pytest.raises(RateLimitError, match="quota"):
-        client.request("POST", "/api/event", body={})
-    assert len(api.requests) == 1
+        client.request("POST", "/api/event", body={"n": 3})
+    _assert_replayed(api.requests, 1, "POST", "/api/event", {"n": 3})
     assert sleeps == []
 
 
 def test_retry_after_is_ignored_on_503(client: WhiteCircle, api: MockAPI, sleeps: list[float]) -> None:
     api.json(503, {"error": "busy"}, headers={"Retry-After": "5"})
     api.json(200, {})
-    client.request("POST", "/api/event", body={})
+    client.request("POST", "/api/event", body={"n": 4})
     assert len(sleeps) == 1
     assert 0.375 <= sleeps[0] <= 0.5
+    _assert_replayed(api.requests, 2, "POST", "/api/event", {"n": 4})
 
 
 @pytest.mark.parametrize("error", [httpx2.ReadTimeout("slow"), httpx2.ReadError("reset"), httpx2.WriteError("x")])
@@ -431,33 +448,39 @@ async def test_async_request_retry_and_errors(
     api.json(503, {"error": "busy"})
     api.json(200, {"ok": True})
     assert await async_client.request("POST", "/api/event", body={"a": 1}) == {"ok": True}
-    assert len(api.requests) == 2
+    _assert_replayed(api.requests, 2, "POST", "/api/event", {"a": 1})
     assert api.last.headers["whitecircle-version"] == "2026-06-01"
 
     api.reply(httpx2.ReadTimeout("slow"))
     with pytest.raises(APITimeoutError):
-        await async_client.request("POST", "/api/event", body={})
+        await async_client.request("POST", "/api/event", body={"k": "timeout"})
 
     api.json(429, {"error": "Monthly request quota exceeded for promotional plan."})
     with pytest.raises(RateLimitError):
-        await async_client.request("POST", "/api/event", body={})
+        await async_client.request("POST", "/api/event", body={"k": "quota"})
     assert len(api.requests) == 4
 
     # GET retries 502 and 504; 429 waits at least 1s; ConnectError retries on POST.
+    start = len(api.requests)
     api.json(502, {})
     api.json(504, {})
     api.json(200, {"ok": "get"})
     assert await async_client.request("GET", "/api/usage") == {"ok": "get"}
+    _assert_replayed(api.requests[start:], 3, "GET", "/api/usage")
 
+    start = len(api.requests)
     before_429 = len(sleeps)
     api.json(429, {"error": "Too many requests"})
     api.json(200, {"ok": "429"})
-    assert await async_client.request("POST", "/api/event", body={}) == {"ok": "429"}
+    assert await async_client.request("POST", "/api/event", body={"k": "429"}) == {"ok": "429"}
     assert sleeps[before_429] >= 1.0
+    _assert_replayed(api.requests[start:], 2, "POST", "/api/event", {"k": "429"})
 
+    start = len(api.requests)
     api.reply(httpx2.ConnectError("refused"))
     api.json(200, {"ok": "conn"})
-    assert await async_client.request("POST", "/api/event", body={}) == {"ok": "conn"}
+    assert await async_client.request("POST", "/api/event", body={"k": "conn"}) == {"ok": "conn"}
+    _assert_replayed(api.requests[start:], 2, "POST", "/api/event", {"k": "conn"})
 
 
 def test_path_param_rejects_empty_and_escapes_slashes() -> None:
