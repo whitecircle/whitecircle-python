@@ -119,22 +119,32 @@ class Event(BaseModel):
         return cls.message(content, role="assistant", **fields)
 
     @classmethod
-    def tool_call(cls, name: str, arguments: Any, **fields: Unpack[EventFields]) -> Self:
+    def tool_call(cls, name: str, arguments: Any, *, role: Role | None = None, **fields: Unpack[EventFields]) -> Self:
         """Pair it with its result through the same ``call_id``."""
-        return cls(type="tool", name=name, arguments=arguments, **fields)
+        return cls(type="tool", name=name, arguments=arguments, **_given(role=role), **fields)
 
     @classmethod
-    def tool_result(cls, name: str, output: Any, **fields: Unpack[EventFields]) -> Self:
-        return cls(type="tool", name=name, output=output, **fields)
+    def tool_result(cls, name: str, output: Any, *, role: Role | None = None, **fields: Unpack[EventFields]) -> Self:
+        return cls(type="tool", name=name, output=output, **_given(role=role), **fields)
 
     @classmethod
-    def tool_definition(cls, name: str, definition: Any, **fields: Unpack[EventFields]) -> Self:
-        return cls(type="tool", name=name, definition=definition, **fields)
+    def tool_definition(
+        cls, name: str, definition: Any, *, role: Role | None = None, **fields: Unpack[EventFields]
+    ) -> Self:
+        return cls(type="tool", name=name, definition=definition, **_given(role=role), **fields)
 
     @classmethod
-    def agent(cls, value: Any, *, field: AgentField, name: str | None = None, **fields: Unpack[EventFields]) -> Self:
+    def agent(
+        cls,
+        value: Any,
+        *,
+        field: AgentField,
+        name: str | None = None,
+        role: Role | None = None,
+        **fields: Unpack[EventFields],
+    ) -> Self:
         """An agent's ``input`` (checked as user direction), ``instructions`` (system), ``output`` or ``state``."""
-        return cls(type="agent", **{field: value}, **_given(name=name), **fields)
+        return cls(type="agent", **{field: value}, **_given(name=name, role=role), **fields)
 
     @classmethod
     def image(

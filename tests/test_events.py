@@ -236,3 +236,30 @@ def test_event_helper_types_are_exported() -> None:
     from whitecircle import types
 
     assert {"AgentField", "EventFields"} <= set(types.__all__)
+
+
+def test_tool_and_agent_constructors_accept_role() -> None:
+    assert Event.tool_call("lookup", {"id": 1}, role="assistant").model_dump(exclude_unset=True) == {
+        "type": "tool",
+        "name": "lookup",
+        "arguments": {"id": 1},
+        "role": "assistant",
+    }
+    assert Event.tool_result("lookup", {"ok": True}, role="tool").model_dump(exclude_unset=True) == {
+        "type": "tool",
+        "name": "lookup",
+        "output": {"ok": True},
+        "role": "tool",
+    }
+    assert Event.tool_definition("lookup", {"type": "function"}, role="system").model_dump(exclude_unset=True) == {
+        "type": "tool",
+        "name": "lookup",
+        "definition": {"type": "function"},
+        "role": "system",
+    }
+    assert Event.agent("done", field="output", name="worker", role="assistant").model_dump(exclude_unset=True) == {
+        "type": "agent",
+        "output": "done",
+        "name": "worker",
+        "role": "assistant",
+    }
