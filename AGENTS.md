@@ -9,7 +9,7 @@ Guidance for coding agents and contributors working in `whitecircle-python`. `CL
 ```text
 src/whitecircle/
   _constants.py       API version, region URLs, key-prefix map, timeouts, retry delays, env var names
-  _types.py           omit / not_given sentinels, internal null, Headers, Query, Body, Timeout
+  _types.py           omit / not_given sentinels, internal null, Headers, Query, Timeout
   _models.py          BaseModel (extra="allow") and prepare_body()
   _exceptions.py      WhiteCircleError > APIError > APIStatusError (one class per status), APIConnectionError
   _logs.py            the "whitecircle" logger, WHITECIRCLE_LOG, header redaction
