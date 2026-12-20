@@ -38,7 +38,7 @@ Issues = "https://github.com/whitecircle/whitecircle-python/issues"
 
 [dependency-groups]
 test = ["pytest>=9", "pytest-asyncio>=1"]
-lint = ["ruff==0.17.6", "pyright==1.1.414"]
+lint = ["ruff==0.17.7", "pyright==1.1.414"]
 dev = [{ include-group = "test" }, { include-group = "lint" }]
 
 [tool.uv]
