@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `AsyncWhiteCircle.events.check_stream()` awaits the token source's `close()` when it is `async` and the source has
+  no `aclose()`. A flagged or abandoned reply left such a source open, with a "never awaited" warning.
+
 ## [0.2.0] - 2026-12-02
 
 ### Breaking changes

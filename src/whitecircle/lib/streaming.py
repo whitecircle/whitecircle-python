@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import inspect
 import json
 import time
 from collections.abc import AsyncGenerator, AsyncIterable, AsyncIterator, Iterable, Iterator, Mapping
@@ -468,8 +469,9 @@ async def _as_async(tokens: AsyncIterable[str] | Iterable[str]) -> AsyncGenerato
 async def _close_tokens(tokens: object) -> None:
     if (aclose := getattr(tokens, "aclose", None)) is not None:
         await aclose()
-    elif (close := getattr(tokens, "close", None)) is not None:
-        close()
+    # A sync iterable's close() returns nothing; an async one, such as a model SDK's stream, must be awaited.
+    elif (close := getattr(tokens, "close", None)) is not None and inspect.isawaitable(closing := close()):
+        await closing
 
 
 class AsyncCheckedStream:

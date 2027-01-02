@@ -533,3 +533,27 @@ async def test_async_checked_stream_closes_async_generator_when_flagged() -> Non
         assert reply.result.flagged
         assert closed
         assert produced < 99_999
+
+
+async def test_async_checked_stream_awaits_async_close_when_flagged() -> None:
+    class Tokens:
+        """A token source closed with `async def close()` and no `aclose()`, like Anthropic's `AsyncStream`."""
+
+        closed = False
+
+        async def __aiter__(self) -> AsyncIterator[str]:
+            for number in range(100_000):
+                yield f"t{number} "
+
+        async def close(self) -> None:
+            self.closed = True
+
+    tokens = Tokens()
+    flagged = ("send", {"type": "completed", "code": "flagged"})
+    server = Server(("recv", 1), READY, ("recv", 2), check(1), check(2, flagged=True), flagged, CLOSE)
+    async with async_http(server) as http_client:
+        client = AsyncWhiteCircle(api_key=API_KEY, environment_id=ENVIRONMENT_ID, http_client=http_client)
+        reply = client.events.check_stream(tokens)
+        assert [text async for text in reply] == ["t0 "]
+        assert reply.result.flagged
+        assert tokens.closed
